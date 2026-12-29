@@ -72,7 +72,10 @@ def canonical_json(value: Any) -> str:
     if value is False:
         return "false"
     if isinstance(value, int):
-        return str(value)
+        try:
+            return _number(float(value))
+        except OverflowError:
+            raise ValueError("JCS does not allow NaN or Infinity")
     if isinstance(value, float):
         return _number(value)
     if isinstance(value, str):
