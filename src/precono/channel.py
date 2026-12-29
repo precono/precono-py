@@ -15,6 +15,7 @@ _KNOWN_KEYS = (
     "level",
     "source",
     "description",
+    "classification",
     "@context",
     "@type",
     "@id",
@@ -29,6 +30,7 @@ class Channel:
     source: str
     schema_version: str = SCHEMA_VERSION
     description: Optional[str] = None
+    classification: Optional[str] = None
     jsonld_context: Optional[Any] = None
     jsonld_type: Optional[Any] = None
     jsonld_id: Optional[str] = None
@@ -53,6 +55,7 @@ class Channel:
             source=payload["source"],
             schema_version=payload.get("schema_version", SCHEMA_VERSION),
             description=payload.get("description"),
+            classification=payload.get("classification"),
             jsonld_context=payload.get("@context"),
             jsonld_type=payload.get("@type"),
             jsonld_id=payload.get("@id"),
@@ -75,6 +78,8 @@ class Channel:
         }
         if self.description is not None:
             out["description"] = self.description
+        if self.classification is not None:
+            out["classification"] = self.classification
         if self.jsonld_context is not None:
             out["@context"] = self.jsonld_context
         if self.jsonld_type is not None:

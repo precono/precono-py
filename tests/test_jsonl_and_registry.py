@@ -79,7 +79,7 @@ def test_diagnostics_from_jsonl_ignores_blank_lines_and_applies_defaults():
     )
     parsed = Diagnostics.from_jsonl(payload)
     assert [item.code for item in parsed] == ["ACME_PARSE_ERROR"] * 2
-    assert parsed[0].schema_version == "0.2.0"
+    assert parsed[0].schema_version == "0.3.0"
     assert parsed[0].unmapped == {"future_flag": True}
     assert parsed[1].schema_version == "0.1.0"
 
@@ -130,8 +130,8 @@ def test_log_event_from_jsonl_rejects_invalid_lines():
 
 PROFILE = {
     "profile": "example",
-    "profile_version": "0.2.0",
-    "schema_version": "0.2.0",
+    "profile_version": "0.3.0",
+    "schema_version": "0.3.0",
     "source": "example",
     "codes": {"EXAMPLE_NOTICE": {"source": "example", "default_severity": "info"}},
     "extensions": {

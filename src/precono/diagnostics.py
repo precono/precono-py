@@ -1,5 +1,6 @@
 """A collection of Diagnostic messages exchanged as one payload."""
 
+import copy
 import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
@@ -14,6 +15,7 @@ from .version import SCHEMA_VERSION
 _KNOWN_KEYS = (
     "schema_version",
     "diagnostics",
+    "provenance",
     "@context",
     "@type",
     "@id",
@@ -25,6 +27,7 @@ _KNOWN_KEYS = (
 class Diagnostics:
     diagnostics: List[Diagnostic]
     schema_version: str = SCHEMA_VERSION
+    provenance: Optional[Dict[str, Any]] = None
     jsonld_context: Optional[Any] = None
     jsonld_type: Optional[Any] = None
     jsonld_id: Optional[str] = None
@@ -47,6 +50,11 @@ class Diagnostics:
         return cls(
             diagnostics=items,
             schema_version=payload.get("schema_version", SCHEMA_VERSION),
+            provenance=(
+                copy.deepcopy(payload["provenance"])
+                if "provenance" in payload
+                else None
+            ),
             jsonld_context=payload.get("@context"),
             jsonld_type=payload.get("@type"),
             jsonld_id=payload.get("@id"),
@@ -65,6 +73,8 @@ class Diagnostics:
             "schema_version": self.schema_version,
             "diagnostics": [item.to_dict() for item in self.diagnostics],
         }
+        if self.provenance is not None:
+            out["provenance"] = copy.deepcopy(self.provenance)
         if self.jsonld_context is not None:
             out["@context"] = self.jsonld_context
         if self.jsonld_type is not None:

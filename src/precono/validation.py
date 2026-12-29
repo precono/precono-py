@@ -1,7 +1,7 @@
 """Schema-driven validation for Precono messages and profiles."""
 
 import re
-from typing import Any, Dict, List, Mapping, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from .schema import document_for, resolve_ref
 from .validation_error import ValidationError
@@ -90,6 +90,14 @@ def _validate_node(
     ):
         errors.append(ValidationError(pointer, "minimum"))
 
+    if (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and "maximum" in schema
+        and value > schema["maximum"]
+    ):
+        errors.append(ValidationError(pointer, "maximum"))
+
     return errors
 
 
@@ -127,8 +135,52 @@ def _validate_object(
     return errors
 
 
+def detect_message_target(value: Any) -> Optional[str]:
+    """Detect the message target of a JSON-shaped message object."""
+    if not isinstance(value, Mapping):
+        return None
+    if "diagnostics" in value:
+        return "diagnostics"
+    if "severity" in value or "code" in value:
+        return "diagnostic"
+    if "timestamp" in value or "channel" in value:
+        return "log_event"
+    if "name" in value and "level" in value and "source" in value:
+        return "channel"
+    return None
+
+
+def _validate_stream_envelope(value: Any) -> List[ValidationError]:
+    document = document_for("stream_envelope")
+    errors = _validate_node(document, value, "", document)
+    if isinstance(value, Mapping) and "message" in value:
+        message = value["message"]
+        if not isinstance(message, dict):
+            if not any(
+                error.pointer == "/message" and error.keyword == "type"
+                for error in errors
+            ):
+                errors.append(ValidationError("/message", "type"))
+        else:
+            target = detect_message_target(message)
+            if target is None:
+                errors.append(ValidationError("/message", "type"))
+            else:
+                for error in validate(target, message):
+                    errors.append(
+                        ValidationError(
+                            "/message" + error.pointer,
+                            error.keyword,
+                            error.message,
+                        )
+                    )
+    return errors
+
+
 def validate(target: str, value: Any) -> List[ValidationError]:
     """Validate a JSON-shaped value against the schema for ``target``."""
+    if target == "stream_envelope":
+        return _validate_stream_envelope(value)
     document = document_for(target)
     return _validate_node(document, value, "", document)
 
@@ -210,8 +262,40 @@ def _extension_errors(
     return errors
 
 
+def _strict_code_errors(
+    value: Mapping, profile: Mapping
+) -> List[ValidationError]:
+    """Strict-mode code lifecycle checks for a registered profile."""
+    codes = profile.get("codes")
+    if not isinstance(codes, Mapping) or not codes:
+        return []
+    resolved: Dict[str, Any] = {}
+    for key in codes:
+        resolved[key] = codes[key]
+    for entry in codes.values():
+        if not isinstance(entry, Mapping):
+            continue
+        aliases = entry.get("aliases")
+        if isinstance(aliases, list):
+            for alias in aliases:
+                if isinstance(alias, str) and alias not in resolved:
+                    resolved[alias] = entry
+    code = value.get("code")
+    if not isinstance(code, str):
+        return []
+    entry = resolved.get(code)
+    if entry is None:
+        return [ValidationError("/code", "unknown_code")]
+    if isinstance(entry, Mapping) and entry.get("deprecated") is True:
+        return [ValidationError("/code", "deprecated_code")]
+    return []
+
+
 def _registry_errors(
-    target: str, value: Any, profiles: Sequence[Any]
+    target: str,
+    value: Any,
+    profiles: Sequence[Any],
+    strict: bool = False,
 ) -> List[ValidationError]:
     errors: List[ValidationError] = []
     if target != "diagnostic" or not isinstance(value, dict):
@@ -242,6 +326,8 @@ def _registry_errors(
             code.startswith(prefix) for prefix in prefixes
         ):
             errors.append(ValidationError("/code", "namespace"))
+        if strict:
+            errors.extend(_strict_code_errors(value, profile))
 
     metadata = value.get("metadata")
     if isinstance(metadata, Mapping):
@@ -254,9 +340,12 @@ def _registry_errors(
 
 
 def validate_with_registry(
-    target: str, value: Any, profiles: Sequence[Any]
+    target: str,
+    value: Any,
+    profiles: Sequence[Any],
+    strict: bool = False,
 ) -> List[ValidationError]:
     """Validate a message against a list of registered profile fragments."""
     errors = validate(target, value)
-    errors.extend(_registry_errors(target, value, profiles))
+    errors.extend(_registry_errors(target, value, profiles, strict=strict))
     return errors
