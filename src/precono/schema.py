@@ -13,6 +13,9 @@ SCHEMA_FILES = {
     "channel": "channel.schema.json",
     "log_event": "log_event.schema.json",
     "diagnostics": "diagnostics.schema.json",
+    "provenance": "provenance.schema.json",
+    "stream_envelope": "stream_envelope.schema.json",
+    "policy": "policy.schema.json",
     "profile": "profile.schema.json",
 }
 

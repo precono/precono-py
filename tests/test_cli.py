@@ -1,0 +1,345 @@
+"""CLI tests for precono validate / canonicalize / collect."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from precono import canonical_json
+from precono.cli import main
+
+
+def diagnostic(code="ACME_PARSE_ERROR", **overrides):
+    base = {
+        "code": code,
+        "severity": "error",
+        "message": "Unexpected token",
+        "source": "acme",
+    }
+    base.update(overrides)
+    return base
+
+
+PROFILE = {
+    "profile": "acme",
+    "profile_version": "0.3.0",
+    "schema_version": "0.3.0",
+    "source": "acme",
+    "codes": {
+        "ACME_PARSE_ERROR": {
+            "source": "acme",
+            "summary": "Parse error.",
+        }
+    },
+    "extensions": {"acme.run_id": {"type": "string"}},
+}
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+def test_validate_ok(capsys, tmp_path):
+    path = write_json(tmp_path / "diag.json", diagnostic())
+    assert main(["validate", str(path)]) == 0
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ""
+
+
+def test_validate_reports_errors_and_exit_code(capsys, tmp_path):
+    path = write_json(
+        tmp_path / "bad.json", diagnostic(severity="critical")
+    )
+    assert main(["validate", str(path)]) == 1
+    _, err = capsys.readouterr()
+    assert "/severity [enum]" in err
+
+
+def test_validate_jsonl_and_envelope_documents(capsys, tmp_path):
+    lines = [
+        json.dumps(diagnostic()),
+        json.dumps(
+            {
+                "message": {
+                    "timestamp": "2026-12-29T02:00:00Z",
+                    "channel": "acme.compile",
+                    "level": "info",
+                }
+            }
+        ),
+    ]
+    path = tmp_path / "stream.jsonl"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert main(["validate", str(path)]) == 0
+
+
+def test_validate_missing_file_exit_code_2(capsys, tmp_path):
+    assert main(["validate", str(tmp_path / "missing.json")]) == 2
+    _, err = capsys.readouterr()
+    assert "precono:" in err
+
+
+def test_validate_invalid_json_exit_code_1(capsys, tmp_path):
+    path = tmp_path / "broken.json"
+    path.write_text("{not json}", encoding="utf-8")
+    assert main(["validate", str(path)]) == 1
+
+
+def test_validate_unknown_document_shape_exit_code_1(capsys, tmp_path):
+    path = write_json(tmp_path / "unknown.json", {"foo": "bar"})
+    assert main(["validate", str(path)]) == 1
+    _, err = capsys.readouterr()
+    assert "/ [type]" in err
+
+
+def test_validate_profile_strict_unknown_code(capsys, tmp_path):
+    profile_path = write_json(tmp_path / "profile.json", PROFILE)
+    diagnostic_path = write_json(
+        tmp_path / "d.json", diagnostic(code="ACME_OTHER")
+    )
+    assert (
+        main(
+            [
+                "validate",
+                "--profile",
+                str(profile_path),
+                str(diagnostic_path),
+            ]
+        )
+        == 0
+    )
+    assert (
+        main(
+            [
+                "validate",
+                "--profile",
+                str(profile_path),
+                "--strict",
+                str(diagnostic_path),
+            ]
+        )
+        == 1
+    )
+    _, err = capsys.readouterr()
+    assert "/code [unknown_code]" in err
+
+
+def test_validate_registry_file_list_of_profiles(capsys, tmp_path):
+    registry_path = write_json(tmp_path / "registry.json", {"profiles": [PROFILE]})
+    diagnostic_path = write_json(
+        tmp_path / "d.json",
+        diagnostic(metadata={"acme.run_id": "run-1"}),
+    )
+    assert (
+        main(
+            [
+                "validate",
+                "--registry",
+                str(registry_path),
+                str(diagnostic_path),
+            ]
+        )
+        == 0
+    )
+    bad_path = write_json(
+        tmp_path / "bad.json",
+        diagnostic(metadata={"acme.unknown": "x"}),
+    )
+    assert (
+        main(
+            [
+                "validate",
+                "--registry",
+                str(registry_path),
+                str(bad_path),
+            ]
+        )
+        == 1
+    )
+    _, err = capsys.readouterr()
+    assert "/metadata/acme.unknown [undeclared_extension]" in err
+
+
+def test_validate_invalid_profile_exit_code_1(capsys, tmp_path):
+    profile_path = write_json(tmp_path / "profile.json", {"profile": "acme"})
+    diagnostic_path = write_json(tmp_path / "d.json", diagnostic())
+    assert (
+        main(
+            [
+                "validate",
+                "--profile",
+                str(profile_path),
+                str(diagnostic_path),
+            ]
+        )
+        == 1
+    )
+
+
+def test_validate_stream_envelope_with_registry_strict(capsys, tmp_path):
+    profile_path = write_json(tmp_path / "profile.json", PROFILE)
+    envelope = {
+        "schema_version": "0.3.0",
+        "message": diagnostic(code="ACME_OTHER"),
+    }
+    path = write_json(tmp_path / "env.json", envelope)
+    assert (
+        main(
+            [
+                "validate",
+                "--profile",
+                str(profile_path),
+                "--strict",
+                str(path),
+            ]
+        )
+        == 1
+    )
+    _, err = capsys.readouterr()
+    assert "/message/code [unknown_code]" in err
+
+
+def test_canonicalize(capsys, tmp_path):
+    path = write_json(tmp_path / "doc.json", {"b": 1, "a": [2, 1]})
+    assert main(["canonicalize", str(path)]) == 0
+    out, _ = capsys.readouterr()
+    assert out == canonical_json({"b": 1, "a": [2, 1]}) + "\n"
+
+
+def test_canonicalize_errors(capsys, tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    assert main(["canonicalize", str(broken)]) == 1
+    assert main(["canonicalize", str(tmp_path / "missing.json")]) == 2
+
+
+def test_collect_merge_json_and_jsonl(capsys, tmp_path):
+    bare = write_json(tmp_path / "bare.json", diagnostic())
+    payload = write_json(
+        tmp_path / "payload.json",
+        {
+            "diagnostics": [
+                diagnostic(code="ACME_NOTICE", severity="info"),
+                diagnostic(code="ACME_WARN", severity="warning"),
+            ]
+        },
+    )
+    envelope_path = tmp_path / "envelope.jsonl"
+    envelope_path.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {"message": diagnostic(code="ACME_OTHER")}
+                ),
+                json.dumps(
+                    {
+                        "message": {
+                            "timestamp": "2026-12-29T02:00:00Z",
+                            "channel": "acme.compile",
+                            "level": "info",
+                        }
+                    }
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "collect",
+                "--merge",
+                str(bare),
+                str(payload),
+                str(envelope_path),
+            ]
+        )
+        == 0
+    )
+    out, _ = capsys.readouterr()
+    parsed = json.loads(out)
+    assert parsed["schema_version"] == "0.3.0"
+    assert [item["code"] for item in parsed["diagnostics"]] == [
+        "ACME_PARSE_ERROR",
+        "ACME_NOTICE",
+        "ACME_WARN",
+        "ACME_OTHER",
+    ]
+    assert all(
+        item["schema_version"] == "0.3.0" for item in parsed["diagnostics"]
+    )
+
+
+def test_collect_output_file_and_strict(capsys, tmp_path):
+    profile_path = write_json(tmp_path / "profile.json", PROFILE)
+    input_path = write_json(tmp_path / "d.json", diagnostic())
+    output_path = tmp_path / "out.json"
+    assert (
+        main(
+            [
+                "collect",
+                "--merge",
+                "--profile",
+                str(profile_path),
+                "--strict",
+                "--output",
+                str(output_path),
+                str(input_path),
+            ]
+        )
+        == 0
+    )
+    parsed = json.loads(output_path.read_text(encoding="utf-8"))
+    assert len(parsed["diagnostics"]) == 1
+
+    unknown = write_json(tmp_path / "other.json", diagnostic(code="ACME_OTHER"))
+    assert (
+        main(
+            [
+                "collect",
+                "--merge",
+                "--profile",
+                str(profile_path),
+                "--strict",
+                str(unknown),
+            ]
+        )
+        == 1
+    )
+
+
+def test_collect_requires_merge(capsys, tmp_path):
+    path = write_json(tmp_path / "d.json", diagnostic())
+    assert main(["collect", str(path)]) == 2
+    _, err = capsys.readouterr()
+    assert "--merge" in err
+
+
+def test_collect_rejects_invalid_input(capsys, tmp_path):
+    path = write_json(tmp_path / "bad.json", diagnostic(severity="critical"))
+    assert main(["collect", "--merge", str(path)]) == 1
+
+
+def test_usage_errors_return_2():
+    assert main([]) == 2
+    assert main(["validate"]) == 2
+    assert main(["bogus"]) == 2
+
+
+def test_python_m_precono_entry_point(tmp_path):
+    path = write_json(tmp_path / "doc.json", {"b": 1, "a": 2})
+    root = Path(__file__).resolve().parents[1]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    result = subprocess.run(
+        [sys.executable, "-m", "precono", "canonicalize", str(path)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0
+    assert result.stdout == '{"a":2,"b":1}\n'

@@ -1,5 +1,6 @@
 """The Diagnostic message: an error, warning, info or hint emitted as API data."""
 
+import copy
 import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional
@@ -18,9 +19,11 @@ KNOWN_KEYS = (
     "message",
     "source",
     "status",
+    "classification",
     "location",
     "notes",
     "related",
+    "fix",
     "correlation_id",
     "metadata",
     "@context",
@@ -38,9 +41,11 @@ class Diagnostic:
     source: str
     schema_version: str = SCHEMA_VERSION
     status: Optional[str] = None
+    classification: Optional[str] = None
     location: Optional[Location] = None
     notes: Optional[List[str]] = None
     related: Optional[List[RelatedDiagnostic]] = None
+    fix: Optional[Dict[str, Any]] = None
     correlation_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
     jsonld_context: Optional[Any] = None
@@ -76,9 +81,11 @@ class Diagnostic:
             source=payload["source"],
             schema_version=payload.get("schema_version", SCHEMA_VERSION),
             status=payload.get("status"),
+            classification=payload.get("classification"),
             location=location,
             notes=list(payload["notes"]) if "notes" in payload else None,
             related=related,
+            fix=copy.deepcopy(payload["fix"]) if "fix" in payload else None,
             correlation_id=payload.get("correlation_id"),
             metadata=dict(payload["metadata"]) if "metadata" in payload else None,
             jsonld_context=payload.get("@context"),
@@ -104,12 +111,16 @@ class Diagnostic:
         }
         if self.status is not None:
             out["status"] = self.status
+        if self.classification is not None:
+            out["classification"] = self.classification
         if self.location is not None:
             out["location"] = self.location.to_dict()
         if self.notes is not None:
             out["notes"] = list(self.notes)
         if self.related is not None:
             out["related"] = [item.to_dict() for item in self.related]
+        if self.fix is not None:
+            out["fix"] = copy.deepcopy(self.fix)
         if self.correlation_id is not None:
             out["correlation_id"] = self.correlation_id
         if self.metadata is not None:

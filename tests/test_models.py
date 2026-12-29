@@ -20,8 +20,8 @@ def minimal():
 
 def test_from_dict_applies_schema_version_default():
     diagnostic = Diagnostic.from_dict(minimal())
-    assert diagnostic.schema_version == "0.2.0"
-    assert diagnostic.to_dict() == dict(minimal(), schema_version="0.2.0")
+    assert diagnostic.schema_version == "0.3.0"
+    assert diagnostic.to_dict() == dict(minimal(), schema_version="0.3.0")
 
 
 def test_from_dict_raises_on_invalid_attributes():
@@ -56,7 +56,7 @@ def test_unknown_fields_round_trip_through_unmapped():
     )
     assert diagnostic.unmapped == {"future_flag": True, "alpha": 1}
     assert diagnostic.to_dict() == dict(
-        minimal(), schema_version="0.2.0", future_flag=True, alpha=1
+        minimal(), schema_version="0.3.0", future_flag=True, alpha=1
     )
 
 

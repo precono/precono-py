@@ -14,6 +14,9 @@ classifiers = [
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 
+[project.scripts]
+precono = "precono.cli:main"
+
 [project.urls]
 Homepage = "https://www.precono.org"
 Repository = "https://github.com/precono/precono-python"
