@@ -31,6 +31,7 @@ packages = ["src/precono"]
 # inside the wheel as precono/_schema/ so an installed wheel is self-contained.
 [tool.hatch.build.targets.wheel.force-include]
 "precono-schema/schema" = "precono/_schema"
+"precono-schema/manifest.json" = "precono/manifest.json"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -38,6 +39,7 @@ include = [
   "/tests",
   "/testsuite",
   "/precono-schema/schema",
+  "/precono-schema/manifest.json",
   "/LICENSE",
   "/README.md",
   "/pyproject.toml",
