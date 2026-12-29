@@ -23,6 +23,9 @@ KNOWN_KEYS = (
     "related",
     "correlation_id",
     "metadata",
+    "@context",
+    "@type",
+    "@id",
     "unmapped",
 )
 
@@ -40,6 +43,9 @@ class Diagnostic:
     related: Optional[List[RelatedDiagnostic]] = None
     correlation_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
+    jsonld_context: Optional[Any] = None
+    jsonld_type: Optional[Any] = None
+    jsonld_id: Optional[str] = None
     unmapped: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -75,6 +81,9 @@ class Diagnostic:
             related=related,
             correlation_id=payload.get("correlation_id"),
             metadata=dict(payload["metadata"]) if "metadata" in payload else None,
+            jsonld_context=payload.get("@context"),
+            jsonld_type=payload.get("@type"),
+            jsonld_id=payload.get("@id"),
             unmapped=unmapped,
         )
 
@@ -105,6 +114,12 @@ class Diagnostic:
             out["correlation_id"] = self.correlation_id
         if self.metadata is not None:
             out["metadata"] = dict(self.metadata)
+        if self.jsonld_context is not None:
+            out["@context"] = self.jsonld_context
+        if self.jsonld_type is not None:
+            out["@type"] = self.jsonld_type
+        if self.jsonld_id is not None:
+            out["@id"] = self.jsonld_id
         for key, value in self.unmapped.items():
             if key not in KNOWN_KEYS:
                 out[key] = value

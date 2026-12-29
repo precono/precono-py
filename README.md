@@ -25,7 +25,7 @@ diagnostic = Diagnostic.from_dict({
     "message": "Unexpected token at line 1",
     "source": "acme",
 })
-diagnostic.schema_version          # "0.1.0"
+diagnostic.schema_version          # "0.2.0"
 diagnostic.to_dict()               # includes schema_version
 diagnostic.to_json()
 
@@ -34,7 +34,7 @@ validate("diagnostic", {"code": "ACME_PARSE_ERROR", "severity": "critical",
 # [ValidationError(pointer='/severity', keyword='enum', message=None)]
 ```
 
-Models: `Diagnostic`, `Location`, `Span`, `RelatedDiagnostic`, `Channel`,
+Models: `Diagnostic`, `Location` (`Position`, `Range`), `RelatedDiagnostic`, `Channel`,
 `LogEvent`, `Diagnostics` (frozen dataclasses). Unknown top-level fields are
 preserved in `unmapped` and written back at the top level on serialization.
 
@@ -71,3 +71,14 @@ password or API token) from the `release` environment.
 ## License
 
 MIT
+
+
+## Schema 0.2
+
+- `Location` is an abstract, platform-neutral locator: `artifact` (RFC 3986 URI
+  reference), `range` of `Position`s (`offset` 0-based Unicode scalar values;
+  `line`/`column` 1-based), `pointer` and `pointer_scheme`, `symbol`, `context`,
+  plus namespaced extension attributes preserved in `Location.unmapped`.
+- JSON-LD keywords `@context`, `@type`, `@id` are accepted as first-class
+  fields (`jsonld_context`, `jsonld_type`, `jsonld_id`).
+- `precono.canonical_json(value)` implements RFC 8785 (JCS).

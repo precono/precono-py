@@ -20,8 +20,8 @@ def minimal():
 
 def test_from_dict_applies_schema_version_default():
     diagnostic = Diagnostic.from_dict(minimal())
-    assert diagnostic.schema_version == "0.1.0"
-    assert diagnostic.to_dict() == dict(minimal(), schema_version="0.1.0")
+    assert diagnostic.schema_version == "0.2.0"
+    assert diagnostic.to_dict() == dict(minimal(), schema_version="0.2.0")
 
 
 def test_from_dict_raises_on_invalid_attributes():
@@ -38,16 +38,15 @@ def test_nested_location_and_related_parse():
         dict(
             minimal(),
             location={
-                "document": "sources/a.adoc",
-                "line": 3,
-                "span": {"start": 0, "end": 4},
+                "artifact": "sources/a.adoc",
+                "range": {"start": {"offset": 0}, "end": {"offset": 4}},
             },
             related=[{"code": "ACME_ITEM_NOT_FOUND", "message": "See also"}],
             notes=["Note one."],
         )
     )
-    assert diagnostic.location.document == "sources/a.adoc"
-    assert diagnostic.location.span.end == 4
+    assert diagnostic.location.artifact == "sources/a.adoc"
+    assert diagnostic.location.range.end.offset == 4
     assert diagnostic.related[0].code == "ACME_ITEM_NOT_FOUND"
 
 
@@ -57,7 +56,7 @@ def test_unknown_fields_round_trip_through_unmapped():
     )
     assert diagnostic.unmapped == {"future_flag": True, "alpha": 1}
     assert diagnostic.to_dict() == dict(
-        minimal(), schema_version="0.1.0", future_flag=True, alpha=1
+        minimal(), schema_version="0.2.0", future_flag=True, alpha=1
     )
 
 

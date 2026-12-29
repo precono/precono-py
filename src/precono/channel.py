@@ -15,6 +15,9 @@ _KNOWN_KEYS = (
     "level",
     "source",
     "description",
+    "@context",
+    "@type",
+    "@id",
     "unmapped",
 )
 
@@ -26,6 +29,9 @@ class Channel:
     source: str
     schema_version: str = SCHEMA_VERSION
     description: Optional[str] = None
+    jsonld_context: Optional[Any] = None
+    jsonld_type: Optional[Any] = None
+    jsonld_id: Optional[str] = None
     unmapped: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -47,6 +53,9 @@ class Channel:
             source=payload["source"],
             schema_version=payload.get("schema_version", SCHEMA_VERSION),
             description=payload.get("description"),
+            jsonld_context=payload.get("@context"),
+            jsonld_type=payload.get("@type"),
+            jsonld_id=payload.get("@id"),
             unmapped=unmapped,
         )
 
@@ -66,6 +75,12 @@ class Channel:
         }
         if self.description is not None:
             out["description"] = self.description
+        if self.jsonld_context is not None:
+            out["@context"] = self.jsonld_context
+        if self.jsonld_type is not None:
+            out["@type"] = self.jsonld_type
+        if self.jsonld_id is not None:
+            out["@id"] = self.jsonld_id
         for key, value in self.unmapped.items():
             if key not in _KNOWN_KEYS:
                 out[key] = value

@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 from .diagnostic import Diagnostic
 from .exceptions import PreconoValidationError
@@ -10,13 +10,23 @@ from .validation import validate
 from .validation_error import ValidationError
 from .version import SCHEMA_VERSION
 
-_KNOWN_KEYS = ("schema_version", "diagnostics", "unmapped")
+_KNOWN_KEYS = (
+    "schema_version",
+    "diagnostics",
+    "@context",
+    "@type",
+    "@id",
+    "unmapped",
+)
 
 
 @dataclass(frozen=True)
 class Diagnostics:
     diagnostics: List[Diagnostic]
     schema_version: str = SCHEMA_VERSION
+    jsonld_context: Optional[Any] = None
+    jsonld_type: Optional[Any] = None
+    jsonld_id: Optional[str] = None
     unmapped: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -36,6 +46,9 @@ class Diagnostics:
         return cls(
             diagnostics=items,
             schema_version=payload.get("schema_version", SCHEMA_VERSION),
+            jsonld_context=payload.get("@context"),
+            jsonld_type=payload.get("@type"),
+            jsonld_id=payload.get("@id"),
             unmapped=unmapped,
         )
 
@@ -51,6 +64,12 @@ class Diagnostics:
             "schema_version": self.schema_version,
             "diagnostics": [item.to_dict() for item in self.diagnostics],
         }
+        if self.jsonld_context is not None:
+            out["@context"] = self.jsonld_context
+        if self.jsonld_type is not None:
+            out["@type"] = self.jsonld_type
+        if self.jsonld_id is not None:
+            out["@id"] = self.jsonld_id
         for key, value in self.unmapped.items():
             if key not in _KNOWN_KEYS:
                 out[key] = value
