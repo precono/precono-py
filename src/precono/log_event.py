@@ -1,0 +1,87 @@
+"""A telemetry event emitted on a Precono channel."""
+
+import json
+from dataclasses import dataclass, field
+from typing import Any, Dict, Mapping, Optional
+
+from .exceptions import PreconoValidationError
+from .validation import validate
+from .validation_error import ValidationError
+from .version import SCHEMA_VERSION
+
+_KNOWN_KEYS = (
+    "schema_version",
+    "timestamp",
+    "channel",
+    "level",
+    "message",
+    "attributes",
+    "correlation_id",
+    "unmapped",
+)
+
+
+@dataclass(frozen=True)
+class LogEvent:
+    timestamp: str
+    channel: str
+    level: str
+    schema_version: str = SCHEMA_VERSION
+    message: Optional[str] = None
+    attributes: Optional[Dict[str, Any]] = None
+    correlation_id: Optional[str] = None
+    unmapped: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "LogEvent":
+        payload = dict(data)
+        errors = validate("log_event", payload)
+        if errors:
+            raise PreconoValidationError(errors)
+
+        unmapped = {
+            key: value for key, value in payload.items() if key not in _KNOWN_KEYS
+        }
+        if isinstance(payload.get("unmapped"), dict):
+            unmapped.update(payload["unmapped"])
+
+        return cls(
+            timestamp=payload["timestamp"],
+            channel=payload["channel"],
+            level=payload["level"],
+            schema_version=payload.get("schema_version", SCHEMA_VERSION),
+            message=payload.get("message"),
+            attributes=(
+                dict(payload["attributes"]) if "attributes" in payload else None
+            ),
+            correlation_id=payload.get("correlation_id"),
+            unmapped=unmapped,
+        )
+
+    @classmethod
+    def from_json(cls, payload: str) -> "LogEvent":
+        parsed = json.loads(payload)
+        if not isinstance(parsed, dict):
+            raise PreconoValidationError([ValidationError("", "type")])
+        return cls.from_dict(parsed)
+
+    def to_dict(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "timestamp": self.timestamp,
+            "channel": self.channel,
+            "level": self.level,
+        }
+        if self.message is not None:
+            out["message"] = self.message
+        if self.attributes is not None:
+            out["attributes"] = dict(self.attributes)
+        if self.correlation_id is not None:
+            out["correlation_id"] = self.correlation_id
+        for key, value in self.unmapped.items():
+            if key not in _KNOWN_KEYS:
+                out[key] = value
+        return out
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict())

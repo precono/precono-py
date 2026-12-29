@@ -1,0 +1,114 @@
+"""The Diagnostic message: an error, warning, info or hint emitted as API data."""
+
+import json
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Mapping, Optional
+
+from .exceptions import PreconoValidationError
+from .location import Location
+from .related import RelatedDiagnostic
+from .validation import validate
+from .validation_error import ValidationError
+from .version import SCHEMA_VERSION
+
+KNOWN_KEYS = (
+    "schema_version",
+    "code",
+    "severity",
+    "message",
+    "source",
+    "status",
+    "location",
+    "notes",
+    "related",
+    "correlation_id",
+    "metadata",
+    "unmapped",
+)
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    code: str
+    severity: str
+    message: str
+    source: str
+    schema_version: str = SCHEMA_VERSION
+    status: Optional[str] = None
+    location: Optional[Location] = None
+    notes: Optional[List[str]] = None
+    related: Optional[List[RelatedDiagnostic]] = None
+    correlation_id: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+    unmapped: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Diagnostic":
+        payload = dict(data)
+        errors = validate("diagnostic", payload)
+        if errors:
+            raise PreconoValidationError(errors)
+
+        location = (
+            Location.from_dict(payload["location"]) if "location" in payload else None
+        )
+        related = (
+            [RelatedDiagnostic.from_dict(item) for item in payload["related"]]
+            if "related" in payload
+            else None
+        )
+        unmapped = {
+            key: value for key, value in payload.items() if key not in KNOWN_KEYS
+        }
+        if isinstance(payload.get("unmapped"), dict):
+            unmapped.update(payload["unmapped"])
+
+        return cls(
+            code=payload["code"],
+            severity=payload["severity"],
+            message=payload["message"],
+            source=payload["source"],
+            schema_version=payload.get("schema_version", SCHEMA_VERSION),
+            status=payload.get("status"),
+            location=location,
+            notes=list(payload["notes"]) if "notes" in payload else None,
+            related=related,
+            correlation_id=payload.get("correlation_id"),
+            metadata=dict(payload["metadata"]) if "metadata" in payload else None,
+            unmapped=unmapped,
+        )
+
+    @classmethod
+    def from_json(cls, payload: str) -> "Diagnostic":
+        parsed = json.loads(payload)
+        if not isinstance(parsed, dict):
+            raise PreconoValidationError([ValidationError("", "type")])
+        return cls.from_dict(parsed)
+
+    def to_dict(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "code": self.code,
+            "severity": self.severity,
+            "message": self.message,
+            "source": self.source,
+        }
+        if self.status is not None:
+            out["status"] = self.status
+        if self.location is not None:
+            out["location"] = self.location.to_dict()
+        if self.notes is not None:
+            out["notes"] = list(self.notes)
+        if self.related is not None:
+            out["related"] = [item.to_dict() for item in self.related]
+        if self.correlation_id is not None:
+            out["correlation_id"] = self.correlation_id
+        if self.metadata is not None:
+            out["metadata"] = dict(self.metadata)
+        for key, value in self.unmapped.items():
+            if key not in KNOWN_KEYS:
+                out[key] = value
+        return out
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict())
