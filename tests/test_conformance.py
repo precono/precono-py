@@ -17,6 +17,7 @@ from precono import (
     PreconoValidationError,
     Registry,
     SCHEMA_VERSION,
+    canonical_json,
     validate,
     validate_profile,
     validate_with_registry,
@@ -78,6 +79,20 @@ def test_roundtrip_cases():
         assert model.to_dict() == case["output"], case["id"]
         assert json.loads(model.to_json()) == case["output"], case["id"]
         assert parser.from_dict(case["output"]).to_dict() == case["output"], case["id"]
+
+
+def test_jsonld_cases():
+    for case in load("vectors/jsonld.json")["cases"]:
+        parser = PARSERS[case["target"]]
+        model = parser.from_dict(case["input"])
+        assert model.to_dict() == case["output"], case["id"]
+        assert model.unmapped == {}, case["id"]
+        assert parser.from_dict(case["output"]).to_dict() == case["output"], case["id"]
+
+
+def test_canonical_cases():
+    for case in load("vectors/canonical.json")["cases"]:
+        assert canonical_json(case["input"]) == case["output"], case["id"]
 
 
 def test_unmapped_cases():

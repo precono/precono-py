@@ -17,6 +17,9 @@ _KNOWN_KEYS = (
     "message",
     "attributes",
     "correlation_id",
+    "@context",
+    "@type",
+    "@id",
     "unmapped",
 )
 
@@ -30,6 +33,9 @@ class LogEvent:
     message: Optional[str] = None
     attributes: Optional[Dict[str, Any]] = None
     correlation_id: Optional[str] = None
+    jsonld_context: Optional[Any] = None
+    jsonld_type: Optional[Any] = None
+    jsonld_id: Optional[str] = None
     unmapped: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -55,6 +61,9 @@ class LogEvent:
                 dict(payload["attributes"]) if "attributes" in payload else None
             ),
             correlation_id=payload.get("correlation_id"),
+            jsonld_context=payload.get("@context"),
+            jsonld_type=payload.get("@type"),
+            jsonld_id=payload.get("@id"),
             unmapped=unmapped,
         )
 
@@ -78,6 +87,12 @@ class LogEvent:
             out["attributes"] = dict(self.attributes)
         if self.correlation_id is not None:
             out["correlation_id"] = self.correlation_id
+        if self.jsonld_context is not None:
+            out["@context"] = self.jsonld_context
+        if self.jsonld_type is not None:
+            out["@type"] = self.jsonld_type
+        if self.jsonld_id is not None:
+            out["@id"] = self.jsonld_id
         for key, value in self.unmapped.items():
             if key not in _KNOWN_KEYS:
                 out[key] = value

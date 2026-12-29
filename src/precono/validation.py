@@ -32,11 +32,29 @@ def is_json_type(schema_type: Any, value: Any) -> bool:
     return True
 
 
-def _validate_node(schema: Any, value: Any, pointer: str = "") -> List[ValidationError]:
+def _resolve_fragment(root: Any, ref: str) -> Any:
+    node = root
+    for token in ref[len("#"):].split("/"):
+        if not token:
+            continue
+        token = token.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, Mapping) or token not in node:
+            return None
+        node = node[token]
+    return node
+
+
+def _validate_node(
+    schema: Any, value: Any, pointer: str = "", root: Any = None
+) -> List[ValidationError]:
     if schema is None or schema is True or not isinstance(schema, Mapping):
         return []
     if "$ref" in schema:
-        return _validate_node(resolve_ref(schema["$ref"]), value, pointer)
+        ref = schema["$ref"]
+        if ref.startswith("#"):
+            return _validate_node(_resolve_fragment(root, ref), value, pointer, root)
+        referenced = resolve_ref(ref)
+        return _validate_node(referenced, value, pointer, referenced)
 
     errors: List[ValidationError] = []
     if "type" in schema:
@@ -48,11 +66,13 @@ def _validate_node(schema: Any, value: Any, pointer: str = "") -> List[Validatio
         errors.append(ValidationError(pointer, "enum"))
 
     if isinstance(value, dict):
-        errors.extend(_validate_object(schema, value, pointer))
+        errors.extend(_validate_object(schema, value, pointer, root))
 
     if isinstance(value, list) and isinstance(schema.get("items"), Mapping):
         for index, item in enumerate(value):
-            errors.extend(_validate_node(schema["items"], item, "{}/{}".format(pointer, index)))
+            errors.extend(
+                _validate_node(schema["items"], item, "{}/{}".format(pointer, index), root)
+            )
 
     if isinstance(value, str):
         if "minLength" in schema and len(value) < schema["minLength"]:
@@ -74,7 +94,7 @@ def _validate_node(schema: Any, value: Any, pointer: str = "") -> List[Validatio
 
 
 def _validate_object(
-    schema: Mapping, value: Mapping, pointer: str
+    schema: Mapping, value: Mapping, pointer: str, root: Any = None
 ) -> List[ValidationError]:
     errors: List[ValidationError] = []
     if "minProperties" in schema and len(value) < schema["minProperties"]:
@@ -88,7 +108,7 @@ def _validate_object(
     for prop, sub_schema in properties.items():
         if prop in value:
             errors.extend(
-                _validate_node(sub_schema, value[prop], "{}/{}".format(pointer, prop))
+                _validate_node(sub_schema, value[prop], "{}/{}".format(pointer, prop), root)
             )
 
     extra = schema.get("additionalProperties")
@@ -102,14 +122,15 @@ def _validate_object(
                 )
             else:
                 errors.extend(
-                    _validate_node(extra, sub_value, "{}/{}".format(pointer, key))
+                    _validate_node(extra, sub_value, "{}/{}".format(pointer, key), root)
                 )
     return errors
 
 
 def validate(target: str, value: Any) -> List[ValidationError]:
     """Validate a JSON-shaped value against the schema for ``target``."""
-    return _validate_node(document_for(target), value)
+    document = document_for(target)
+    return _validate_node(document, value, "", document)
 
 
 def _profile_lint(profile: Mapping) -> List[ValidationError]:
