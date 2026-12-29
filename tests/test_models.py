@@ -11,10 +11,10 @@ from precono import (
 
 def minimal():
     return {
-        "code": "RELATON_PARSE_ERROR",
+        "code": "ACME_PARSE_ERROR",
         "severity": "error",
         "message": "Unexpected token at line 1",
-        "source": "relaton",
+        "source": "acme",
     }
 
 
@@ -42,13 +42,13 @@ def test_nested_location_and_related_parse():
                 "line": 3,
                 "span": {"start": 0, "end": 4},
             },
-            related=[{"code": "RELATON_ITEM_NOT_FOUND", "message": "See also"}],
+            related=[{"code": "ACME_ITEM_NOT_FOUND", "message": "See also"}],
             notes=["Note one."],
         )
     )
     assert diagnostic.location.document == "sources/a.adoc"
     assert diagnostic.location.span.end == 4
-    assert diagnostic.related[0].code == "RELATON_ITEM_NOT_FOUND"
+    assert diagnostic.related[0].code == "ACME_ITEM_NOT_FOUND"
 
 
 def test_unknown_fields_round_trip_through_unmapped():
@@ -62,5 +62,5 @@ def test_unknown_fields_round_trip_through_unmapped():
 
 
 def test_validate_reports_required_pointer():
-    errors = validate("diagnostic", {"severity": "error", "message": "m", "source": "relaton"})
+    errors = validate("diagnostic", {"severity": "error", "message": "m", "source": "acme"})
     assert ("/code", "required") in [(error.pointer, error.keyword) for error in errors]

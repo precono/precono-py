@@ -1,4 +1,4 @@
-"""Precono — shared diagnostics and logging-channel data model for the Metanorma stack."""
+"""Precono — shared diagnostics and logging-channel data model for multi-library toolchains."""
 
 from .channel import Channel
 from .diagnostic import Diagnostic

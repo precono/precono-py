@@ -100,28 +100,28 @@ def test_enum_cases():
             if name == "severity":
                 target = "diagnostic"
                 value = {
-                    "code": "RELATON_PARSE_ERROR",
+                    "code": "ACME_PARSE_ERROR",
                     "severity": rejected,
                     "message": "m",
-                    "source": "relaton",
+                    "source": "acme",
                 }
                 pointer = "/severity"
             elif name == "status":
                 target = "diagnostic"
                 value = {
-                    "code": "RELATON_PARSE_ERROR",
+                    "code": "ACME_PARSE_ERROR",
                     "severity": "error",
                     "message": "m",
-                    "source": "relaton",
+                    "source": "acme",
                     "status": rejected,
                 }
                 pointer = "/status"
             else:
                 target = "channel"
                 value = {
-                    "name": "metanorma.compile",
+                    "name": "globex.compile",
                     "level": rejected,
-                    "source": "metanorma",
+                    "source": "globex",
                 }
                 pointer = "/level"
             assert (pointer, "enum") in error_pairs(validate(target, value)), (
@@ -149,19 +149,19 @@ def test_profile_cases():
 
 def test_registry_aggregates_profiles():
     profiles = load("vectors/profiles.json")["profiles"]
-    registry = Registry([profiles["relaton"], profiles["metanorma"]])
-    assert registry.sources() == ["relaton", "metanorma"]
-    assert "RELATON_PARSE_ERROR" in registry.codes()
-    assert "relaton.bibitem_id" in registry.extensions()
+    registry = Registry([profiles["acme"], profiles["globex"]])
+    assert registry.sources() == ["acme", "globex"]
+    assert "ACME_PARSE_ERROR" in registry.codes()
+    assert "acme.record_id" in registry.extensions()
     assert len(registry.channels()) == 2
     assert (
         registry.validate(
             "diagnostic",
             {
-                "code": "RELATON_PARSE_ERROR",
+                "code": "ACME_PARSE_ERROR",
                 "severity": "error",
                 "message": "Parse failed.",
-                "source": "relaton",
+                "source": "acme",
             },
         )
         == []

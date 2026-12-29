@@ -1,7 +1,7 @@
 # Precono Python runtime
 
 Python runtime for **Precono** — the shared core data model for harmonized
-diagnostics and logging channels across the Metanorma stack.
+diagnostics and logging channels in multi-library toolchains.
 
 Stdlib only: `dataclasses`, `json`, `re`.
 
@@ -20,17 +20,17 @@ Stdlib only: `dataclasses`, `json`, `re`.
 from precono import Diagnostic, validate
 
 diagnostic = Diagnostic.from_dict({
-    "code": "RELATON_PARSE_ERROR",
+    "code": "ACME_PARSE_ERROR",
     "severity": "error",
     "message": "Unexpected token at line 1",
-    "source": "relaton",
+    "source": "acme",
 })
 diagnostic.schema_version          # "0.1.0"
 diagnostic.to_dict()               # includes schema_version
 diagnostic.to_json()
 
-validate("diagnostic", {"code": "RELATON_PARSE_ERROR", "severity": "critical",
-                        "message": "m", "source": "relaton"})
+validate("diagnostic", {"code": "ACME_PARSE_ERROR", "severity": "critical",
+                        "message": "m", "source": "acme"})
 # [ValidationError(pointer='/severity', keyword='enum', message=None)]
 ```
 
