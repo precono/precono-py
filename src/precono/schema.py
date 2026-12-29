@@ -1,4 +1,4 @@
-"""Loads the Precono JSON Schema files from the precono-schema submodule."""
+"""Loads the Precono JSON Schema files bundled with the package or from the precono-schema submodule."""
 
 import json
 import os
@@ -26,6 +26,9 @@ def schema_dir() -> Path:
     override = os.environ.get(SCHEMA_DIR_ENV)
     if override:
         return Path(override)
+    packaged = Path(__file__).resolve().parent / "_schema"
+    if packaged.is_dir():
+        return packaged
     return Path(__file__).resolve().parents[2] / "precono-schema" / "schema"
 
 

@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "precono"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Python runtime for Precono — diagnostics, channels and schema-driven messages (stdlib only)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -18,8 +18,27 @@ classifiers = [
 Homepage = "https://www.precono.org"
 Repository = "https://github.com/precono/precono-python"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.version]
+path = "src/precono/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/precono"]
+
+# Bundle the JSON Schema contract shipped from the precono-schema submodule
+# inside the wheel as precono/_schema/ so an installed wheel is self-contained.
+[tool.hatch.build.targets.wheel.force-include]
+"precono-schema/schema" = "precono/_schema"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src/precono",
+  "/tests",
+  "/testsuite",
+  "/precono-schema/schema",
+  "/LICENSE",
+  "/README.md",
+  "/pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

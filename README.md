@@ -49,6 +49,25 @@ git submodule update --init
 python3 -m pytest -q
 ```
 
+## Packaging and distribution
+
+```sh
+python -m build   # builds dist/precono-<version>.tar.gz and precono-<version>-py3-none-any.whl
+```
+
+The wheel is pure Python (`py3-none-any`) and bundles the JSON Schema contract
+from the `precono-schema/` submodule as `precono/_schema/`, so an installed
+wheel validates messages with no external files. The sdist carries the source,
+the schema and the shared conformance testsuite.
+
+CI builds the sdist and wheel on every change, checks that the wheel contains
+`precono/_schema/`, runs the test suite against the installed wheel in a clean
+venv, and uploads both files as the `precono-python-dist` artifact. The Release
+workflow (`.github/workflows/release.yml`) rebuilds the distributions and
+publishes them to PyPI via
+[Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC, no
+password or API token) from the `release` environment.
+
 ## License
 
 MIT
