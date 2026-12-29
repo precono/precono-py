@@ -2,8 +2,9 @@
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
 
+from . import jsonl
 from .exceptions import PreconoValidationError
 from .validation import validate
 from .validation_error import ValidationError
@@ -100,3 +101,30 @@ class LogEvent:
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict())
+
+    @classmethod
+    def to_jsonl(
+        cls,
+        events: Union[
+            "LogEvent",
+            Mapping[str, Any],
+            Iterable[Union["LogEvent", Mapping[str, Any]]],
+        ],
+    ) -> str:
+        """Serialize a LogEvent, a mapping, or an iterable of LogEvent / mappings
+        as newline-delimited canonical JSON: one event per LF-terminated line."""
+        if isinstance(events, (LogEvent, Mapping)):
+            items: List[Union[LogEvent, Mapping[str, Any]]] = [events]
+        else:
+            items = list(events)
+        models = [
+            item if isinstance(item, LogEvent) else LogEvent.from_dict(item)
+            for item in items
+        ]
+        return jsonl.encode(models)
+
+    @classmethod
+    def from_jsonl(cls, payload: str) -> List["LogEvent"]:
+        """Parse newline-delimited log events. Blank lines are ignored; each line
+        is parsed with LogEvent.from_json semantics."""
+        return jsonl.decode(payload, cls.from_json)

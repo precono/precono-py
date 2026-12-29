@@ -42,6 +42,14 @@ Validation API: `validate(target, value)`, `validate_profile(profile)`,
 `validate_with_registry(target, value, profiles)`, `Registry(profiles)`.
 Shared enum vocabularies: `SEVERITIES`, `LEVELS`, `STATUSES`.
 
+JSONL streams: `Diagnostics.to_jsonl(value)` accepts a `Diagnostics`
+collection, a single `Diagnostic` (or mapping), or an iterable of `Diagnostic`
+/ mappings and emits one canonical (RFC 8785) JSON object per LF-terminated
+line; `Diagnostics.from_jsonl(payload)` returns a list of `Diagnostic`, ignoring
+blank lines and parsing each line with `Diagnostic.from_json` semantics.
+`LogEvent.to_jsonl(events)` / `LogEvent.from_jsonl(payload)` provide the same
+for log-event streams.
+
 ## Tests
 
 ```sh
