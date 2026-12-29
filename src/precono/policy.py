@@ -83,12 +83,9 @@ def _parse_routing_rules(expr: Any, pointer: str) -> List[RoutingRule]:
         part = raw.strip()
         if not part:
             raise PreconoValidationError([ValidationError(pointer, "pattern")])
-        if "=>" in part:
-            selector, _, sink = part.partition("=>")
-        elif "=" in part:
-            selector, _, sink = part.partition("=")
-        else:
+        if "=>" not in part:
             raise PreconoValidationError([ValidationError(pointer, "pattern")])
+        selector, _, sink = part.partition("=>")
         selector = selector.strip()
         sink = sink.strip()
         _validate_selector(selector, pointer)

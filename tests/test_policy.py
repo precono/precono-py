@@ -52,17 +52,23 @@ def test_parse_routing_returns_rules():
     ]
 
 
-def test_parse_routing_accepts_equals_variant_with_scheme_sink():
-    rules = parse_routing("metanorma.validate=>sarif://,*=otlp://")
-    assert [(rule.selector, rule.sink) for rule in rules] == [
-        ("metanorma.validate", "sarif://"),
-        ("*", "otlp://"),
-    ]
+def test_parse_routing_requires_arrow_separator():
+    with pytest.raises(PreconoValidationError) as caught:
+        parse_routing("metanorma.validate=>sarif://,*=otlp://")
+    assert caught.value.errors[0].keyword == "pattern"
 
 
 @pytest.mark.parametrize(
     "expr",
-    ["", "acme", "acme=>http", "acme=>://bad", "acme=warn", "acme=>jsonl://,"],
+    [
+        "",
+        "acme",
+        "acme=>http",
+        "acme=>://bad",
+        "acme=warn",
+        "acme=otlp://",
+        "acme=>jsonl://,",
+    ],
 )
 def test_parse_routing_rejects_invalid_syntax(expr):
     with pytest.raises(PreconoValidationError):
