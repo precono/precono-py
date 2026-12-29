@@ -2,8 +2,9 @@
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
 
+from . import jsonl
 from .diagnostic import Diagnostic
 from .exceptions import PreconoValidationError
 from .validation import validate
@@ -77,3 +78,34 @@ class Diagnostics:
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict())
+
+    @classmethod
+    def to_jsonl(
+        cls,
+        value: Union[
+            "Diagnostics",
+            Diagnostic,
+            Mapping[str, Any],
+            Iterable[Union[Diagnostic, Mapping[str, Any]]],
+        ],
+    ) -> str:
+        """Serialize a Diagnostics collection, a single Diagnostic (or mapping), or
+        an iterable of Diagnostic / mappings as newline-delimited canonical JSON:
+        one diagnostic per LF-terminated line."""
+        if isinstance(value, Diagnostics):
+            items: List[Union[Diagnostic, Mapping[str, Any]]] = list(value.diagnostics)
+        elif isinstance(value, (Diagnostic, Mapping)):
+            items = [value]
+        else:
+            items = list(value)
+        diagnostics = [
+            item if isinstance(item, Diagnostic) else Diagnostic.from_dict(item)
+            for item in items
+        ]
+        return jsonl.encode(diagnostics)
+
+    @classmethod
+    def from_jsonl(cls, payload: str) -> List[Diagnostic]:
+        """Parse newline-delimited diagnostics. Blank lines are ignored; each line
+        is parsed with Diagnostic.from_json semantics."""
+        return jsonl.decode(payload, Diagnostic.from_json)

@@ -182,6 +182,34 @@ def validate_profile(profile: Any) -> List[ValidationError]:
     return errors
 
 
+def _extension_errors(
+    fields: Mapping, pointer: str, extensions: Mapping
+) -> List[ValidationError]:
+    """Check namespaced extension fields against the merged declarations."""
+    errors: List[ValidationError] = []
+    for key, item in fields.items():
+        if not isinstance(key, str) or _EXTENSION_KEY.match(key) is None:
+            continue
+        declaration = extensions.get(key)
+        if declaration is None:
+            errors.append(
+                ValidationError(
+                    "{}/{}".format(pointer, key), "undeclared_extension"
+                )
+            )
+        else:
+            declared_type = (
+                declaration.get("type")
+                if isinstance(declaration, Mapping)
+                else None
+            )
+            if not is_json_type(declared_type, item):
+                errors.append(
+                    ValidationError("{}/{}".format(pointer, key), "type")
+                )
+    return errors
+
+
 def _registry_errors(
     target: str, value: Any, profiles: Sequence[Any]
 ) -> List[ValidationError]:
@@ -217,24 +245,11 @@ def _registry_errors(
 
     metadata = value.get("metadata")
     if isinstance(metadata, Mapping):
-        for key, item in metadata.items():
-            if not isinstance(key, str) or _EXTENSION_KEY.match(key) is None:
-                continue
-            declaration = extensions.get(key)
-            if declaration is None:
-                errors.append(
-                    ValidationError(
-                        "/metadata/{}".format(key), "undeclared_extension"
-                    )
-                )
-            else:
-                declared_type = (
-                    declaration.get("type")
-                    if isinstance(declaration, Mapping)
-                    else None
-                )
-                if not is_json_type(declared_type, item):
-                    errors.append(ValidationError("/metadata/{}".format(key), "type"))
+        errors.extend(_extension_errors(metadata, "/metadata", extensions))
+
+    location = value.get("location")
+    if isinstance(location, Mapping):
+        errors.extend(_extension_errors(location, "/location", extensions))
     return errors
 
 
