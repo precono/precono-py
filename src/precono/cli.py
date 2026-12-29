@@ -157,14 +157,19 @@ def _collect_profiles(paths: Sequence[str], registry: bool = False) -> List[Any]
     return profiles
 
 
+_ENVELOPE_EXCLUDED_KEYS = ("diagnostics", "code", "severity", "name", "level", "source")
+
+
 def _detect_document_target(document: Any) -> Optional[str]:
     if not isinstance(document, Mapping):
         return None
+    if isinstance(document.get("message"), Mapping) and not any(
+        key in document for key in _ENVELOPE_EXCLUDED_KEYS
+    ):
+        return "stream_envelope"
     message_target = detect_message_target(document)
     if message_target is not None:
         return message_target
-    if "message" in document:
-        return "stream_envelope"
     if "tool" in document or "input_digest" in document:
         return "provenance"
     if any(

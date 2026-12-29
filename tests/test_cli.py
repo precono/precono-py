@@ -400,3 +400,17 @@ def test_detect_document_target_canonical(capsys, tmp_path):
     assert main(["validate", str(pol)]) == 1
     out, _ = capsys.readouterr()
     assert "/sampling/rate [maximum]" in out
+    # an envelope may carry timestamp/correlation_id and is still an envelope
+    envelope = write_json(
+        tmp_path / "env.json",
+        {"timestamp": "2026-12-29T02:00:00Z", "correlation_id": "c1", "message": diagnostic()},
+    )
+    assert main(["validate", str(envelope)]) == 0
+    # an envelope with an invalid message reports /message/... errors
+    bad_env = write_json(
+        tmp_path / "bad-env.json",
+        {"message": {"severity": "critical", "message": "m", "source": "acme"}},
+    )
+    assert main(["validate", str(bad_env)]) == 1
+    out, _ = capsys.readouterr()
+    assert "/message/severity [enum]" in out
