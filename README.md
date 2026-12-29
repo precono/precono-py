@@ -186,11 +186,17 @@ Installed as the `precono` console script (also `python -m precono`):
 precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
 precono canonicalize FILE
 precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+precono schema [NAME]
+precono --version
 ```
 
 Inputs are JSON or JSONL documents (bare messages, `Diagnostics` payloads or
 stream envelopes). `collect --merge` takes all Diagnostic messages in input
-order and writes one `Diagnostics` JSON payload. Exit codes: `0` ok, `1`
+order and writes one `Diagnostics` JSON payload. Violation lines are written to
+stdout as `FILE: /pointer [keyword]` (usage and parse errors go to stderr).
+`precono schema` lists the schema target names; `precono schema NAME` prints
+one embedded schema, enum or dictionary document (exit 2 on an unknown name).
+`precono --version` prints the runtime version. Exit codes: `0` ok, `1`
 validation/parse error, `2` usage/IO error.
 
 ## Tests
