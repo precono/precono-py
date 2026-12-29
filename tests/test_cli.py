@@ -8,6 +8,7 @@ from pathlib import Path
 
 from precono import canonical_json
 from precono.cli import main
+from precono.version import VERSION
 
 
 def diagnostic(code="ACME_PARSE_ERROR", **overrides):
@@ -54,8 +55,9 @@ def test_validate_reports_errors_and_exit_code(capsys, tmp_path):
         tmp_path / "bad.json", diagnostic(severity="critical")
     )
     assert main(["validate", str(path)]) == 1
-    _, err = capsys.readouterr()
-    assert "/severity [enum]" in err
+    out, err = capsys.readouterr()
+    assert "/severity [enum]" in out
+    assert err == ""
 
 
 def test_validate_jsonl_and_envelope_documents(capsys, tmp_path):
@@ -91,8 +93,8 @@ def test_validate_invalid_json_exit_code_1(capsys, tmp_path):
 def test_validate_unknown_document_shape_exit_code_1(capsys, tmp_path):
     path = write_json(tmp_path / "unknown.json", {"foo": "bar"})
     assert main(["validate", str(path)]) == 1
-    _, err = capsys.readouterr()
-    assert "/ [type]" in err
+    out, _ = capsys.readouterr()
+    assert "/ [type]" in out
 
 
 def test_validate_profile_strict_unknown_code(capsys, tmp_path):
@@ -123,8 +125,8 @@ def test_validate_profile_strict_unknown_code(capsys, tmp_path):
         )
         == 1
     )
-    _, err = capsys.readouterr()
-    assert "/code [unknown_code]" in err
+    out, _ = capsys.readouterr()
+    assert "/code [unknown_code]" in out
 
 
 def test_validate_registry_file_list_of_profiles(capsys, tmp_path):
@@ -159,8 +161,8 @@ def test_validate_registry_file_list_of_profiles(capsys, tmp_path):
         )
         == 1
     )
-    _, err = capsys.readouterr()
-    assert "/metadata/acme.unknown [undeclared_extension]" in err
+    out, _ = capsys.readouterr()
+    assert "/metadata/acme.unknown [undeclared_extension]" in out
 
 
 def test_validate_invalid_profile_exit_code_1(capsys, tmp_path):
@@ -198,8 +200,8 @@ def test_validate_stream_envelope_with_registry_strict(capsys, tmp_path):
         )
         == 1
     )
-    _, err = capsys.readouterr()
-    assert "/message/code [unknown_code]" in err
+    out, _ = capsys.readouterr()
+    assert "/message/code [unknown_code]" in out
 
 
 def test_canonicalize(capsys, tmp_path):
@@ -343,3 +345,58 @@ def test_python_m_precono_entry_point(tmp_path):
     )
     assert result.returncode == 0
     assert result.stdout == '{"a":2,"b":1}\n'
+
+
+def test_schema_lists_and_prints_embedded_schemas(capsys):
+    assert main(["schema"]) == 0
+    out, _ = capsys.readouterr()
+    names = out.split()
+    assert "diagnostic" in names
+    assert "stream_envelope" in names
+    assert "policy" in names
+    assert "enums" in names
+    assert "dictionary_data" in names
+    assert "manifest" in names
+
+    assert main(["schema", "diagnostic"]) == 0
+    out, _ = capsys.readouterr()
+    document = json.loads(out)
+    assert document["$id"].endswith("/schema/0.3/diagnostic.schema.json")
+
+    assert main(["schema", "manifest"]) == 0
+    out, _ = capsys.readouterr()
+    assert json.loads(out)["schema_version"] == "0.3.0"
+
+    assert main(["schema", "nope"]) == 2
+
+
+def test_version_flags(capsys):
+    assert main(["--version"]) == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == VERSION
+    assert main(["version"]) == 0
+    out, _ = capsys.readouterr()
+    assert out.strip() == VERSION
+
+
+def test_detect_document_target_canonical(capsys, tmp_path):
+    # message missing its required "code" still dispatches to diagnostic
+    path = write_json(
+        tmp_path / "d.json",
+        {"severity": "error", "message": "m", "source": "acme"},
+    )
+    assert main(["validate", str(path)]) == 1
+    out, _ = capsys.readouterr()
+    assert "/code [required]" in out
+    # provenance and policy targets are detected
+    prov = write_json(
+        tmp_path / "p.json",
+        {"tool": {"name": "acme"}, "schema_version": "0.3.0"},
+    )
+    assert main(["validate", str(prov)]) == 1
+    out, _ = capsys.readouterr()
+    assert "/input_digest [required]" in out
+    pol = write_json(tmp_path / "pol.json", {"schema_version": "0.3.0", "sampling": {"rate": 2}})
+    assert main(["validate", str(pol)]) == 1
+    out, _ = capsys.readouterr()
+    assert "/sampling/rate [maximum]" in out

@@ -9,6 +9,8 @@ from typing import Any, List, Mapping, Optional, Sequence
 from .canonical_json import canonical_json
 from .diagnostic import Diagnostic
 from .diagnostics import Diagnostics
+from .schema import schema_target_names, schema_target_text
+from .version import VERSION
 from .validation import (
     detect_message_target,
     validate,
@@ -45,7 +47,17 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="precono",
         description="Precono diagnostics and logging-channel runtime.",
     )
+    parser.add_argument(
+        "--version", action="version", version=VERSION, help="Print the version."
+    )
     subparsers = parser.add_subparsers(dest="command")
+
+    subparsers.add_parser("version", help="Print the version.")
+
+    schema_parser = subparsers.add_parser(
+        "schema", help="List schema targets or print one embedded schema."
+    )
+    schema_parser.add_argument("name", nargs="?", metavar="NAME")
 
     validate_parser = subparsers.add_parser(
         "validate", help="Validate JSON / JSONL message files."
@@ -148,20 +160,12 @@ def _collect_profiles(paths: Sequence[str], registry: bool = False) -> List[Any]
 def _detect_document_target(document: Any) -> Optional[str]:
     if not isinstance(document, Mapping):
         return None
-    if isinstance(document.get("message"), Mapping) and not any(
-        key in document
-        for key in ("diagnostics", "code", "severity", "name", "level", "source")
-    ):
+    message_target = detect_message_target(document)
+    if message_target is not None:
+        return message_target
+    if "message" in document:
         return "stream_envelope"
-    if "diagnostics" in document:
-        return "diagnostics"
-    if "severity" in document or "code" in document:
-        return "diagnostic"
-    if "timestamp" in document or "channel" in document:
-        return "log_event"
-    if "name" in document and "level" in document and "source" in document:
-        return "channel"
-    if "tool" in document and "input_digest" in document:
+    if "tool" in document or "input_digest" in document:
         return "provenance"
     if any(
         key in document
@@ -227,8 +231,7 @@ def _report_errors(path: str, errors: Sequence[ValidationError]) -> None:
         print(
             "{}: {} [{}]".format(
                 path, error.pointer if error.pointer else "/", error.keyword
-            ),
-            file=sys.stderr,
+            )
         )
 
 
@@ -327,6 +330,23 @@ def _command_collect(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _command_schema(args: argparse.Namespace) -> int:
+    names = schema_target_names()
+    if args.name is None:
+        sys.stdout.write("\n".join(names) + "\n")
+        return EXIT_OK
+    if args.name not in names:
+        print(
+            "precono schema: unknown schema target {!r}".format(args.name),
+            file=sys.stderr,
+        )
+        print("available: " + ", ".join(names), file=sys.stderr)
+        return EXIT_USAGE
+    text = schema_target_text(args.name)
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    return EXIT_OK
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = _build_parser()
     try:
@@ -344,6 +364,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _command_canonicalize(args)
         if args.command == "collect":
             return _command_collect(args)
+        if args.command == "schema":
+            return _command_schema(args)
+        if args.command == "version":
+            sys.stdout.write(VERSION + "\n")
+            return EXIT_OK
     except _ParseError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_INVALID

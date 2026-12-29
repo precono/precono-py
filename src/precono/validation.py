@@ -143,9 +143,9 @@ def detect_message_target(value: Any) -> Optional[str]:
         return "diagnostics"
     if "severity" in value or "code" in value:
         return "diagnostic"
-    if "timestamp" in value or "channel" in value:
+    if "channel" in value or "timestamp" in value:
         return "log_event"
-    if "name" in value and "level" in value and "source" in value:
+    if "name" in value or ("level" in value and "source" in value):
         return "channel"
     return None
 
