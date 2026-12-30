@@ -58,6 +58,7 @@ from .projections import to_lsp, to_lsp_code_actions, to_otlp, to_sarif
 from .range import Range
 from .registry import Registry, describe_profile, profile_digest
 from .related import RelatedDiagnostic
+from .sarif import from_sarif
 from .schema import enum_values
 from .stream import (
     correlation_id_from_env,
@@ -112,6 +113,7 @@ __all__ = [
     "escalate_multiplicity",
     "evaluate_policy",
     "filter_by_artifacts",
+    "from_sarif",
     "migrate",
     "most_restrictive_classification",
     "negotiate_schema",
