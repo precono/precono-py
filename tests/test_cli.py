@@ -414,3 +414,120 @@ def test_detect_document_target_canonical(capsys, tmp_path):
     assert main(["validate", str(bad_env)]) == 1
     out, _ = capsys.readouterr()
     assert "/message/severity [enum]" in out
+
+
+def fix_payload(artifact, applicability="safe", replacement="X"):
+    return diagnostic(
+        fix={
+            "applicability": applicability,
+            "edits": [
+                {
+                    "location": {
+                        "artifact": artifact,
+                        "range": {
+                            "start": {"offset": 0},
+                            "end": {"offset": 5},
+                        },
+                    },
+                    "replacement": replacement,
+                }
+            ],
+        }
+    )
+
+
+def test_fix_prints_canonical_result_without_writing(capsys, tmp_path):
+    artifact = tmp_path / "a.txt"
+    artifact.write_text("hello world", encoding="utf-8")
+    diagnostics = write_json(
+        tmp_path / "d.json",
+        {"schema_version": "0.3.0", "diagnostics": [fix_payload(str(artifact))]},
+    )
+    assert main(["fix", str(diagnostics), str(artifact)]) == 0
+    out, err = capsys.readouterr()
+    expected = {
+        "sources": {str(artifact): "X world"},
+        "applied": 1,
+        "skipped": 0,
+    }
+    assert json.loads(out) == expected
+    assert out == canonical_json(expected) + "\n"
+    assert err == ""
+    assert artifact.read_text(encoding="utf-8") == "hello world"
+
+
+def test_fix_accepts_array_and_in_place_unsafe(capsys, tmp_path):
+    artifact = tmp_path / "a.txt"
+    artifact.write_text("hello world", encoding="utf-8")
+    diagnostics = write_json(
+        tmp_path / "d.json",
+        [fix_payload(str(artifact), applicability="unsafe")],
+    )
+    assert main(["fix", str(diagnostics), str(artifact)]) == 0
+    out, _ = capsys.readouterr()
+    assert json.loads(out)["applied"] == 0
+    assert (
+        main(["fix", "--unsafe", "--in-place", str(diagnostics), str(artifact)])
+        == 0
+    )
+    out, _ = capsys.readouterr()
+    assert json.loads(out)["applied"] == 1
+    assert artifact.read_text(encoding="utf-8") == "X world"
+
+
+def test_fix_exit_codes(capsys, tmp_path):
+    artifact = tmp_path / "a.txt"
+    artifact.write_text("hello world", encoding="utf-8")
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    assert main(["fix", str(broken), str(artifact)]) == 1
+    not_payload = write_json(tmp_path / "not.json", {"foo": 1})
+    assert main(["fix", str(not_payload), str(artifact)]) == 1
+    good = write_json(tmp_path / "d.json", [])
+    assert main(["fix", str(tmp_path / "missing.json"), str(artifact)]) == 2
+    assert main(["fix", str(good), str(tmp_path / "missing.txt")]) == 2
+
+
+def test_migrate_prints_canonical_migrated_document(capsys, tmp_path):
+    path = write_json(
+        tmp_path / "doc.json",
+        {
+            "schema_version": "0.1.0",
+            "code": "ACME_PARSE_ERROR",
+            "severity": "error",
+            "message": "Bad token",
+            "source": "acme",
+            "location": {"document": "sources/a.adoc", "line": 2, "column": 1},
+        },
+    )
+    assert main(["migrate", str(path)]) == 0
+    out, err = capsys.readouterr()
+    expected = {
+        "schema_version": "0.3.0",
+        "code": "ACME_PARSE_ERROR",
+        "severity": "error",
+        "message": "Bad token",
+        "source": "acme",
+        "location": {
+            "artifact": "sources/a.adoc",
+            "range": {
+                "start": {"line": 2, "column": 1},
+                "end": {"line": 2, "column": 1},
+            },
+        },
+    }
+    assert json.loads(out) == expected
+    assert out == canonical_json(expected) + "\n"
+    assert err == ""
+
+
+def test_migrate_exit_codes(capsys, tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    assert main(["migrate", str(broken)]) == 1
+    assert main(["migrate", str(tmp_path / "missing.json")]) == 2
+
+
+def test_fix_and_migrate_usage_errors():
+    assert main(["fix"]) == 2
+    assert main(["migrate"]) == 2

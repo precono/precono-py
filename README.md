@@ -178,6 +178,35 @@ LF-terminated line; `Diagnostics.from_jsonl(payload)` returns a list of
 `Diagnostic.from_json` semantics. `LogEvent.to_jsonl(events)` /
 `LogEvent.from_jsonl(payload)` provide the same for log-event streams.
 
+### Federation, fix applier, agent context, migration and CI outputs
+
+```python
+from precono import (
+    negotiate_schema, profile_trust, apply_fixes, to_agent_context, migrate,
+    to_github_annotations, to_junit, to_checkstyle, to_codeclimate,
+)
+
+negotiate_schema(["0.2.0", "0.3.0"], ["0.3.0", "0.4.0"])       # "0.3"
+profile_trust(profile, trusted_keys, revoked_keyids)           # "trusted" / ...
+apply_fixes(sources, diagnostics, unsafe=False)               # {"sources", "applied", "skipped"}
+to_agent_context(diagnostics, budget=None)                     # deterministic text
+migrate(document)                                              # deep-copied 0.3.0 document
+to_github_annotations(diagnostics)                             # workflow annotation lines
+to_junit(diagnostics)                                          # JUnit XML
+to_checkstyle(diagnostics)                                     # Checkstyle XML
+to_codeclimate(diagnostics)                                    # Code Climate JSON + LF
+```
+
+`negotiate_schema` returns the highest common `<major>.<minor>` schema line.
+`profile_trust` checks a profile signature against pinned digests and revoked
+key ids (precedence `unsigned`, `revoked`, `unknown_key`, `digest_mismatch`,
+`trusted`). `apply_fixes` applies safe edits (or `unsafe` when enabled; `manual`
+is never applied) at Unicode scalar-value offsets, skipping overlapping or
+out-of-range edits. `to_agent_context` renders deterministic blocks truncated
+to a token budget (`ceil(chars / 4)`). `migrate` upgrades 0.1/0.2 documents to
+0.3.0, including the legacy `Location` `document`/`element_id`/`line`/
+`column`/`span` keys.
+
 ### Command-line interface
 
 Installed as the `precono` console script (also `python -m precono`):
@@ -186,13 +215,19 @@ Installed as the `precono` console script (also `python -m precono`):
 precono validate [--profile FILE]... [--registry FILE]... [--strict] FILE...
 precono canonicalize FILE
 precono collect --merge [--profile FILE]... [--registry FILE]... [--strict] [--output FILE] FILE...
+precono fix [--unsafe] [--in-place] DIAGNOSTICS_FILE ARTIFACT_FILE...
+precono migrate FILE
 precono schema [NAME]
 precono --version
 ```
 
 Inputs are JSON or JSONL documents (bare messages, `Diagnostics` payloads or
 stream envelopes). `collect --merge` takes all Diagnostic messages in input
-order and writes one `Diagnostics` JSON payload. Violation lines are written to
+order and writes one `Diagnostics` JSON payload. `precono fix` reads a
+`Diagnostics` payload or a JSON array of diagnostics and one or more artifact
+files (keyed by the path as given), prints the canonical JSON fix result, and
+with `--in-place` rewrites changed artifacts. `precono migrate FILE` prints the
+canonical JSON of the migrated document. Violation lines are written to
 stdout as `FILE: /pointer [keyword]` (usage and parse errors go to stderr).
 `precono schema` lists the schema target names; `precono schema NAME` prints
 one embedded schema, enum or dictionary document (exit 2 on an unknown name).
@@ -254,3 +289,7 @@ MIT
 - SARIF 2.1.0, LSP and OTLP export adapters.
 - Registry strict validation (`unknown_code`, `deprecated_code`) and the new
   validator `maximum` keyword.
+- Federation helpers (`negotiate_schema`, `profile_trust`), machine-applicable
+  fix applier (`apply_fixes`), agent context projection (`to_agent_context`),
+  schema migration (`migrate`) and CI-native outputs (`to_github_annotations`,
+  `to_junit`, `to_checkstyle`, `to_codeclimate`).

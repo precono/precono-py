@@ -1,7 +1,14 @@
 """Precono — shared diagnostics and logging-channel data model for multi-library toolchains."""
 
+from .agent import to_agent_context
 from .canonical_json import canonical_json
 from .channel import Channel
+from .ci_outputs import (
+    to_checkstyle,
+    to_codeclimate,
+    to_github_annotations,
+    to_junit,
+)
 from .classification import (
     REDACTED,
     SinkPolicy,
@@ -32,8 +39,11 @@ from .enums import (
     STATUSES,
 )
 from .exceptions import PreconoValidationError
+from .federation import negotiate_schema, profile_trust
+from .fixes import apply_fixes
 from .location import Location
 from .log_event import LogEvent
+from .migrate import migrate
 from .policy import (
     FilterRule,
     RoutingRule,
@@ -87,6 +97,7 @@ __all__ = [
     "StreamEnvelope",
     "ValidationError",
     "VERSION",
+    "apply_fixes",
     "apply_policy",
     "attestation",
     "canonical_json",
@@ -101,11 +112,14 @@ __all__ = [
     "escalate_multiplicity",
     "evaluate_policy",
     "filter_by_artifacts",
+    "migrate",
     "most_restrictive_classification",
+    "negotiate_schema",
     "parse_filter",
     "parse_policy",
     "parse_routing",
     "profile_digest",
+    "profile_trust",
     "redact_fields",
     "redact_message",
     "redact_value",
@@ -113,6 +127,11 @@ __all__ = [
     "restrict_for_sink",
     "restrict_sinks",
     "sink_from_env",
+    "to_agent_context",
+    "to_checkstyle",
+    "to_codeclimate",
+    "to_github_annotations",
+    "to_junit",
     "to_lsp",
     "to_lsp_code_actions",
     "to_otlp",
