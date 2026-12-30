@@ -1,5 +1,6 @@
 """Shared cross-runtime conformance tests for the Precono Python runtime."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from precono import (
     Registry,
     SCHEMA_VERSION,
     StreamEnvelope,
+    apply_fixes,
     apply_policy,
     attestation,
     canonical_json,
@@ -32,9 +34,17 @@ from precono import (
     escalate_multiplicity,
     evaluate_policy,
     filter_by_artifacts,
+    migrate,
+    negotiate_schema,
     parse_policy,
     profile_digest,
+    profile_trust,
     sink_from_env,
+    to_agent_context,
+    to_checkstyle,
+    to_codeclimate,
+    to_github_annotations,
+    to_junit,
     to_lsp,
     to_lsp_code_actions,
     to_otlp,
@@ -406,3 +416,75 @@ def test_stream_cases():
             ), case["id"]
         else:
             raise AssertionError("unknown stream operation: " + operation)
+
+
+def test_federation_cases():
+    for case in load("vectors/federation.json")["cases"]:
+        operation = case["operation"]
+        if operation == "negotiate_schema":
+            assert (
+                negotiate_schema(case["offered"], case["supported"])
+                == case["output"]
+            ), case["id"]
+        elif operation == "profile_trust":
+            assert (
+                profile_trust(
+                    case["profile"],
+                    case["trusted_keys"],
+                    case["revoked_keyids"],
+                )
+                == case["output"]
+            ), case["id"]
+        else:
+            raise AssertionError("unknown federation operation: " + operation)
+
+
+def test_fix_cases():
+    for case in load("vectors/fixes.json")["cases"]:
+        unsafe = case.get("unsafe", False)
+        sources = copy.deepcopy(case["sources"])
+        assert (
+            apply_fixes(sources, case["diagnostics"], unsafe=unsafe)
+            == case["output"]
+        ), case["id"]
+        assert sources == case["sources"], case["id"]
+        models = [Diagnostic.from_dict(item) for item in case["diagnostics"]]
+        assert (
+            apply_fixes(case["sources"], models, unsafe=unsafe)
+            == case["output"]
+        ), case["id"]
+
+
+def test_agent_cases():
+    for case in load("vectors/agent.json")["cases"]:
+        budget = case.get("budget")
+        assert (
+            to_agent_context(case["diagnostics"], budget) == case["output"]
+        ), case["id"]
+        models = [Diagnostic.from_dict(item) for item in case["diagnostics"]]
+        assert to_agent_context(models, budget) == case["output"], case["id"]
+
+
+def test_migrate_cases():
+    for case in load("vectors/migrate.json")["cases"]:
+        original = copy.deepcopy(case["input"])
+        migrated = migrate(case["input"])
+        assert migrated == case["output"], case["id"]
+        assert case["input"] == original, case["id"]
+        assert migrate(migrated) == migrated, case["id"]
+
+
+CI_OUTPUTS = {
+    "github_annotations": to_github_annotations,
+    "junit": to_junit,
+    "checkstyle": to_checkstyle,
+    "codeclimate": to_codeclimate,
+}
+
+
+def test_ci_output_cases():
+    for case in load("vectors/ci_outputs.json")["cases"]:
+        project = CI_OUTPUTS[case["operation"]]
+        assert project(case["diagnostics"]) == case["output"], case["id"]
+        models = [Diagnostic.from_dict(item) for item in case["diagnostics"]]
+        assert project(models) == case["output"], case["id"]

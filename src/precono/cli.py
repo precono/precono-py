@@ -9,6 +9,8 @@ from typing import Any, List, Mapping, Optional, Sequence
 from .canonical_json import canonical_json
 from .diagnostic import Diagnostic
 from .diagnostics import Diagnostics
+from .fixes import apply_fixes
+from .migrate import migrate
 from .schema import schema_target_names, schema_target_text
 from .version import VERSION
 from .validation import (
@@ -89,6 +91,19 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_parser.add_argument("--strict", action="store_true")
     collect_parser.add_argument("--output", metavar="FILE")
     collect_parser.add_argument("files", nargs="+", metavar="FILE")
+
+    fix_parser = subparsers.add_parser(
+        "fix", help="Apply machine-applicable diagnostic fixes to artifact files."
+    )
+    fix_parser.add_argument("--unsafe", action="store_true")
+    fix_parser.add_argument("--in-place", action="store_true")
+    fix_parser.add_argument("diagnostics_file", metavar="DIAGNOSTICS_FILE")
+    fix_parser.add_argument("artifacts", nargs="+", metavar="ARTIFACT_FILE")
+
+    migrate_parser = subparsers.add_parser(
+        "migrate", help="Migrate a Precono document to the current schema version."
+    )
+    migrate_parser.add_argument("file", metavar="FILE")
     return parser
 
 
@@ -335,6 +350,53 @@ def _command_collect(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _command_fix(args: argparse.Namespace) -> int:
+    text = _read_text(args.diagnostics_file)
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise _ParseError(
+            args.diagnostics_file, "invalid JSON: {}".format(exc)
+        )
+    if isinstance(document, list):
+        diagnostics = document
+    elif isinstance(document, Mapping) and isinstance(
+        document.get("diagnostics"), list
+    ):
+        diagnostics = document["diagnostics"]
+    else:
+        raise _ParseError(
+            args.diagnostics_file,
+            "expected a Diagnostics payload or a JSON array of diagnostics",
+        )
+    sources: dict = {}
+    for path in args.artifacts:
+        try:
+            sources[path] = _read_text(path)
+        except UnicodeDecodeError as exc:
+            print("precono: {}: {}".format(path, exc), file=sys.stderr)
+            return EXIT_USAGE
+    result = apply_fixes(sources, diagnostics, unsafe=args.unsafe)
+    if args.in_place:
+        for path, original in sources.items():
+            updated = result["sources"][path]
+            if updated != original:
+                Path(path).write_text(updated, encoding="utf-8")
+    sys.stdout.write(canonical_json(result) + "\n")
+    return EXIT_OK
+
+
+def _command_migrate(args: argparse.Namespace) -> int:
+    text = _read_text(args.file)
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as exc:
+        print("{}: invalid JSON: {}".format(args.file, exc), file=sys.stderr)
+        return EXIT_INVALID
+    sys.stdout.write(canonical_json(migrate(document)) + "\n")
+    return EXIT_OK
+
+
 def _command_schema(args: argparse.Namespace) -> int:
     names = schema_target_names()
     if args.name is None:
@@ -369,6 +431,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _command_canonicalize(args)
         if args.command == "collect":
             return _command_collect(args)
+        if args.command == "fix":
+            return _command_fix(args)
+        if args.command == "migrate":
+            return _command_migrate(args)
         if args.command == "schema":
             return _command_schema(args)
         if args.command == "version":
