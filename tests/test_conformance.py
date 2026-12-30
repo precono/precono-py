@@ -34,6 +34,7 @@ from precono import (
     escalate_multiplicity,
     evaluate_policy,
     filter_by_artifacts,
+    from_sarif,
     migrate,
     negotiate_schema,
     parse_policy,
@@ -488,3 +489,8 @@ def test_ci_output_cases():
         assert project(case["diagnostics"]) == case["output"], case["id"]
         models = [Diagnostic.from_dict(item) for item in case["diagnostics"]]
         assert project(models) == case["output"], case["id"]
+
+
+def test_sarif_import_cases():
+    for case in load("vectors/sarif_import.json")["cases"]:
+        assert from_sarif(case["input"]) == case["output"], case["id"]
