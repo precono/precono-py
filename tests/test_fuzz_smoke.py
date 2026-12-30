@@ -125,3 +125,29 @@ def test_valid_random_diagnostics_roundtrip_idempotently():
         serialized = parsed.to_dict()
         assert serialized == json.loads(json.dumps(serialized))
         assert Diagnostic.from_dict(serialized).to_dict() == serialized
+
+
+def test_property_invariants_on_random_documents():
+    from precono import apply_fixes, canonical_json, migrate
+
+    r = random.Random(SEED + 5)
+    sources = {"a.txt": "hello 😀 world"}
+    for _ in range(80):
+        value = random_json(r)
+        for target in TARGETS:
+            assert isinstance(validate(target, value), list)
+        canonical = canonical_json(value)
+        assert canonical_json(json.loads(canonical)) == canonical
+        migrated = migrate(value)
+        assert migrate(migrated) == migrated
+        items = value if isinstance(value, list) else [value]
+        diagnostics = [item for item in items if isinstance(item, dict)]
+        result = apply_fixes(sources, diagnostics, True)
+        assert set(result) == {"sources", "applied", "skipped"}
+        expected = 0
+        for diagnostic in diagnostics:
+            if isinstance(diagnostic, dict) and isinstance(diagnostic.get("fix"), dict):
+                edits = diagnostic["fix"].get("edits")
+                if isinstance(edits, list):
+                    expected += len(edits)
+        assert result["applied"] + result["skipped"] <= expected
