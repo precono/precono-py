@@ -29,7 +29,7 @@ jobs:
           python3 scripts/generate_sbom.py pyproject.toml src/precono/version.py dist/sbom.json
           (cd dist && sha256sum precono-*.tar.gz precono-*.whl sbom.json > SHA256SUMS)
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
       - uses: actions/upload-artifact@v4
