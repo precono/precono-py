@@ -24,6 +24,10 @@ jobs:
         run: |
           python -m pip install build
           python -m build
+      - name: Generate CycloneDX SBOM and checksums
+        run: |
+          python3 scripts/generate_sbom.py pyproject.toml src/precono/version.py dist/sbom.json
+          (cd dist && sha256sum precono-*.tar.gz precono-*.whl sbom.json > SHA256SUMS)
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
@@ -45,11 +49,23 @@ jobs:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
+      - name: Check whether the version is already on PyPI
+        id: published
+        run: |
+          version="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' src/precono/version.py)"
+          if curl -fsSL -A "precono-release-workflow" "https://pypi.org/pypi/precono/${version}/json" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "precono ${version} is already on PyPI; skipping publish"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to PyPI (Trusted Publishing)
+        if: steps.published.outputs.exists != 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
 
   github-release:
@@ -59,14 +75,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Create GitHub release
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Create GitHub release and attach distributions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' src/precono/version.py)"
           tag="v${version}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "release $tag already exists"
-          else
+          if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
           fi
+          gh release upload "$tag" dist/* --clobber
