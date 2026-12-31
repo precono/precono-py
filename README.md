@@ -258,7 +258,10 @@ venv, and uploads both files as the `precono-python-dist` artifact. The Release
 workflow (`.github/workflows/release.yml`) rebuilds the distributions and
 publishes them to PyPI via
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC, no
-password or API token) from the `release` environment.
+password or API token) from the `release` environment. Every GitHub release
+attaches the sdist, wheel, a deterministic CycloneDX 1.5 `sbom.json`, and
+`SHA256SUMS`; the publish step is idempotent so assets can be attached to an
+already-published version.
 
 ## License
 
