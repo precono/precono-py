@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from ._schema_data import SOURCES as _EMBEDDED_SOURCES
+
 SCHEMA_DIR_ENV = "PRECONO_SCHEMA_DIR"
 MANIFEST_FILE = "manifest.json"
 ENUMS_TARGET = "enums"
@@ -45,11 +47,27 @@ def _load(path: Path) -> Any:
         return json.load(handle)
 
 
+def _load_embedded(filename: str) -> Any:
+    return json.loads(_EMBEDDED_SOURCES[filename])
+
+
+def _has_schema_dir_override() -> bool:
+    return bool(os.environ.get(SCHEMA_DIR_ENV))
+
+
 def documents() -> Dict[str, Any]:
     global _DOCUMENTS
     if _DOCUMENTS is None:
-        base = schema_dir()
-        _DOCUMENTS = {name: _load(base / filename) for name, filename in SCHEMA_FILES.items()}
+        if _has_schema_dir_override():
+            base = schema_dir()
+            _DOCUMENTS = {
+                name: _load(base / filename) for name, filename in SCHEMA_FILES.items()
+            }
+        else:
+            _DOCUMENTS = {
+                name: _load_embedded(filename)
+                for name, filename in SCHEMA_FILES.items()
+            }
     return _DOCUMENTS
 
 
@@ -79,7 +97,10 @@ def manifest_path() -> Path:
 def manifest() -> Dict[str, Any]:
     global _MANIFEST
     if _MANIFEST is None:
-        _MANIFEST = _load(manifest_path())
+        if _has_schema_dir_override():
+            _MANIFEST = _load(manifest_path())
+        else:
+            _MANIFEST = _load_embedded(MANIFEST_FILE)
     return _MANIFEST
 
 
@@ -122,14 +143,38 @@ def schema_target_path(target: str) -> Path:
     raise ValueError("unknown Precono schema target: {!r}".format(target))
 
 
+def _embedded_target_source(target: str) -> str:
+    vocabulary = manifest().get("vocabulary") or {}
+    if target == MANIFEST_TARGET:
+        filename = MANIFEST_FILE
+    elif target == ENUMS_TARGET:
+        filename = Path(vocabulary.get("enums", "enums.json")).name
+    elif target == DICTIONARY_DATA_TARGET:
+        filename = Path(vocabulary.get("dictionary", "dictionary.json")).name
+    else:
+        relative = (manifest().get("schemas") or {}).get(target)
+        if not isinstance(relative, str):
+            raise ValueError("unknown Precono schema target: {!r}".format(target))
+        filename = Path(relative).name
+    try:
+        return _EMBEDDED_SOURCES[filename]
+    except KeyError:
+        raise ValueError("unknown Precono schema target: {!r}".format(target))
+
+
 def schema_target_text(target: str) -> str:
+    if not _has_schema_dir_override():
+        return _embedded_target_source(target)
     return schema_target_path(target).read_text(encoding="utf-8")
 
 
 def enums_document() -> Dict[str, Any]:
     global _ENUMS
     if _ENUMS is None:
-        _ENUMS = _load(schema_dir() / "enums.json")
+        if _has_schema_dir_override():
+            _ENUMS = _load(schema_dir() / "enums.json")
+        else:
+            _ENUMS = _load_embedded("enums.json")
     return _ENUMS
 
 
