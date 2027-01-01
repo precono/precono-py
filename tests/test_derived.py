@@ -1,6 +1,5 @@
 """Tests for content-addressed diagnostics, baselines, multiplicity and attestations."""
 
-import json
 
 import pytest
 
@@ -10,7 +9,6 @@ from precono import (
     Diagnostics,
     PreconoValidationError,
     attestation,
-    canonical_json,
     content_key,
     escalate_multiplicity,
     filter_by_artifacts,
