@@ -5,6 +5,10 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+try:
+    from . import _native
+except ImportError:  # pragma: no cover - source tree without a built extension
+    _native = None  # type: ignore[assignment]
 from ._schema_data import SOURCES as _EMBEDDED_SOURCES
 
 SCHEMA_DIR_ENV = "PRECONO_SCHEMA_DIR"
@@ -64,11 +68,28 @@ def documents() -> Dict[str, Any]:
                 name: _load(base / filename) for name, filename in SCHEMA_FILES.items()
             }
         else:
-            _DOCUMENTS = {
-                name: _load_embedded(filename)
-                for name, filename in SCHEMA_FILES.items()
-            }
+            native_docs = _load_native_documents()
+            if native_docs is not None:
+                _DOCUMENTS = native_docs
+            else:
+                _DOCUMENTS = {
+                    name: _load_embedded(filename)
+                    for name, filename in SCHEMA_FILES.items()
+                }
     return _DOCUMENTS
+
+
+def _load_native_documents() -> Optional[Dict[str, Any]]:
+    """Load schema documents from the PyO3 Rust core when it is available."""
+    if _native is None:
+        return None
+    docs: Dict[str, Any] = {}
+    try:
+        for name in SCHEMA_FILES:
+            docs[name] = json.loads(_native.schema_document(name))
+    except (ValueError, RuntimeError):
+        return None
+    return docs
 
 
 def document_for(target: str) -> Any:
@@ -162,8 +183,21 @@ def _embedded_target_source(target: str) -> str:
         raise ValueError("unknown Precono schema target: {!r}".format(target))
 
 
+_NATIVE_SCHEMA_TARGETS = frozenset(SCHEMA_FILES) | {
+    ENUMS_TARGET,
+    DICTIONARY_DATA_TARGET,
+    "dictionary",
+    MANIFEST_TARGET,
+}
+
+
 def schema_target_text(target: str) -> str:
     if not _has_schema_dir_override():
+        if _native is not None and target in _NATIVE_SCHEMA_TARGETS:
+            try:
+                return _native.schema_document(target)
+            except ValueError:
+                pass
         return _embedded_target_source(target)
     return schema_target_path(target).read_text(encoding="utf-8")
 
@@ -179,8 +213,14 @@ def enums_document() -> Dict[str, Any]:
 
 
 def schema_version() -> str:
+    if _native is not None and not _has_schema_dir_override():
+        return str(_native.schema_version())
     return enums_document()["schema_version"]
 
 
 def enum_values(name: str) -> Tuple[str, ...]:
+    if _native is not None and not _has_schema_dir_override():
+        values = _native.enum_values(name)
+        if values:
+            return tuple(values)
     return tuple(enums_document()["enums"][name]["values"])
