@@ -85,7 +85,7 @@ jobs:
       - name: Lint
         run: python3 -m ruff check --select E9,F src tests
 
-  build:
+  wheels:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -149,6 +149,13 @@ jobs:
           name: precono-python-dist-${{ matrix.os }}
           path: dist/*
           if-no-files-found: error
+
+  build:
+    needs: wheels
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm platform wheels and sdist built
+        run: echo "Linux, macOS and Windows distributions built and verified."
 
   docs:
     runs-on: ubuntu-latest
