@@ -260,10 +260,13 @@ Python data kept as the fallback when the extension is not built or
 
 CI builds the sdist on Linux and platform wheels on Linux, macOS and Windows on
 every change, verifies the native extension and schema files are present in
-each wheel, runs the test suite against each installed wheel in a clean venv,
-and uploads the distributions as per-platform `precono-python-dist-*`
-artifacts. The Release workflow (`.github/workflows/release.yml`) rebuilds the
-sdist and all platform wheels, publishes them to PyPI via
+each wheel, runs the test suite against each installed wheel in a clean venv
+(or target-platform container), and uploads distributions as `wheels-*`
+artifacts. The wheel matrix covers Linux manylinux (x86_64, aarch64, ppc64le,
+s390x), musllinux (x86_64, aarch64, armv7l, riscv64), macOS universal2, and
+Windows (amd64, arm64, x86). The Release workflow
+(`.github/workflows/release.yml`) rebuilds the sdist and all platform wheels,
+publishes them to PyPI via
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC, no
 password or API token) from the `release` environment. Every GitHub release
 attaches the sdist, platform wheels, a deterministic CycloneDX 1.5 `sbom.json`,
