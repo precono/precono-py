@@ -57,6 +57,18 @@ jobs:
       - name: Fuzz validation and canonical JSON
         run: python3 fuzz/fuzz_validate.py -max_total_time=15 -rss_limit_mb=2048
 
+  typing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Install type checker
+        run: python3 -m pip install --require-hashes -r requirements/typing.txt
+      - name: Type-check the package
+        run: MYPYPATH=src python3 -m mypy src/precono
+
   build:
     runs-on: ubuntu-latest
     steps:

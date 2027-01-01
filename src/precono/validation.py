@@ -1,7 +1,7 @@
 """Schema-driven validation for Precono messages and profiles."""
 
 import re
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
 
 from .schema import document_for, resolve_ref
 from .validation_error import ValidationError
@@ -314,7 +314,7 @@ def _registry_errors(
             extensions.update(declared)
 
     source = value.get("source")
-    profile = by_source.get(source)
+    profile = by_source.get(cast(str, source)) if source is not None else None
     if profile is None:
         errors.append(ValidationError("/source", "unregistered_source"))
     else:

@@ -1,6 +1,6 @@
 """Deterministic agent-context projection of diagnostics."""
 
-from typing import Any, List, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Sequence
 
 from ._diagnostic_values import diagnostic_dicts
 
@@ -47,7 +47,7 @@ def _fix_line(diagnostic: Mapping[str, Any]) -> Optional[str]:
     return line + "\n"
 
 
-def _render(items: List[Mapping[str, Any]], shown: int) -> str:
+def _render(items: Sequence[Mapping[str, Any]], shown: int) -> str:
     parts = ["precono diagnostics: {} of {}\n".format(shown, len(items))]
     for diagnostic in items[:shown]:
         parts.append(

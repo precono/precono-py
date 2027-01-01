@@ -67,7 +67,12 @@ def to_github_annotations(diagnostics: Any) -> str:
     """Render GitHub Actions workflow annotation lines."""
     lines: List[str] = []
     for diagnostic in diagnostic_dicts(diagnostics):
-        command = _GITHUB_COMMAND.get(diagnostic.get("severity"), "notice")
+        severity = diagnostic.get("severity")
+        command = (
+            _GITHUB_COMMAND.get(severity, "notice")
+            if isinstance(severity, str)
+            else "notice"
+        )
         props: List[str] = []
         location = diagnostic.get("location")
         if isinstance(location, Mapping):

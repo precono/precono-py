@@ -2,7 +2,7 @@
 
 import copy
 from dataclasses import dataclass, replace
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, cast
 
 from .channel import Channel
 from .diagnostic import Diagnostic
@@ -150,8 +150,9 @@ def _redact_core_content(record: Dict[str, Any]) -> None:
         record["description"] = REDACTED
     location = record.get("location")
     if isinstance(location, Mapping):
-        if isinstance(location.get("context"), str):
-            location["context"] = REDACTED
+        location_dict = cast(Dict[str, Any], location)
+        if isinstance(location_dict.get("context"), str):
+            location_dict["context"] = REDACTED
         known = {
             "artifact",
             "range",
@@ -164,19 +165,20 @@ def _redact_core_content(record: Dict[str, Any]) -> None:
             "@id",
             "unmapped",
         }
-        for key in list(location.keys()):
+        for key in list(location_dict.keys()):
             if key not in known:
-                location[key] = REDACTED
+                location_dict[key] = REDACTED
     fix = record.get("fix")
     if isinstance(fix, Mapping):
-        if isinstance(fix.get("rationale"), str):
-            fix["rationale"] = REDACTED
-        for edit in fix.get("edits") or []:
+        fix_dict = cast(Dict[str, Any], fix)
+        if isinstance(fix_dict.get("rationale"), str):
+            fix_dict["rationale"] = REDACTED
+        for edit in fix_dict.get("edits") or []:
             if (
                 isinstance(edit, Mapping)
                 and isinstance(edit.get("replacement"), str)
             ):
-                edit["replacement"] = REDACTED
+                cast(Dict[str, Any], edit)["replacement"] = REDACTED
 
 
 def _redact_data(
@@ -184,7 +186,7 @@ def _redact_data(
 ) -> Dict[str, Any]:
     if isinstance(record.get("diagnostics"), list):
         record["diagnostics"] = [
-            _redact_data(item, max_label, profiles)
+            _redact_data(cast(Dict[str, Any], item), max_label, profiles)
             if isinstance(item, Mapping)
             else item
             for item in record["diagnostics"]
@@ -199,20 +201,22 @@ def _redact_data(
     for container in ("metadata", "attributes"):
         values = record.get(container)
         if isinstance(values, Mapping):
-            for key in list(values.keys()):
+            values_dict = cast(Dict[str, Any], values)
+            for key in list(values_dict.keys()):
                 label = extensions.get(key)
                 if label is not None and classification_rank(
                     label
                 ) > classification_rank(max_label):
-                    values[key] = REDACTED
+                    values_dict[key] = REDACTED
     location = record.get("location")
     if isinstance(location, Mapping):
-        for key in list(location.keys()):
+        location_dict = cast(Dict[str, Any], location)
+        for key in list(location_dict.keys()):
             label = extensions.get(key)
             if label is not None and classification_rank(
                 label
             ) > classification_rank(max_label):
-                location[key] = REDACTED
+                location_dict[key] = REDACTED
     return record
 
 
