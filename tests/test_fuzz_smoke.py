@@ -3,7 +3,6 @@
 import json
 import random
 
-import pytest
 
 from precono import PreconoValidationError
 from precono.channel import Channel

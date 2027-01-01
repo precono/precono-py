@@ -1,6 +1,6 @@
 """Deterministic agent-context projection of diagnostics."""
 
-from typing import Any, List, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from ._diagnostic_values import diagnostic_dicts
 
