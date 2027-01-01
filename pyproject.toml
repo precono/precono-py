@@ -19,7 +19,7 @@ precono = "precono.cli:main"
 
 [project.urls]
 Homepage = "https://www.precono.org"
-Repository = "https://github.com/precono/precono-python"
+Repository = "https://github.com/precono/precono-py"
 
 [tool.hatch.version]
 path = "src/precono/version.py"
