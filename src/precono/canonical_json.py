@@ -1,7 +1,13 @@
 """RFC 8785 JSON Canonicalization Scheme (JCS) for Precono messages."""
 
+import json
 import math
 from typing import Any, Mapping
+
+try:
+    from . import _native
+except ImportError:  # pragma: no cover - source tree without a built extension
+    _native = None  # type: ignore[assignment]
 
 _ESCAPES = {
     "\b": "\\b",
@@ -65,6 +71,18 @@ def _number(value: float) -> str:
 
 def canonical_json(value: Any) -> str:
     """Return the RFC 8785 (JCS) canonical JSON text for ``value``."""
+    if _native is not None:
+        try:
+            payload = json.dumps(
+                value,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+        except (TypeError, ValueError):
+            payload = None
+        if payload is not None:
+            return _native.canonical_json(payload)
     if value is None:
         return "null"
     if value is True:

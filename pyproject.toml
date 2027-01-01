@@ -1,11 +1,11 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
 name = "precono"
 dynamic = ["version"]
-description = "Python runtime for Precono — diagnostics, channels and schema-driven messages (stdlib only)"
+description = "Python runtime for Precono — diagnostics, channels and schema-driven messages, with a Rust/PyO3 core"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
@@ -25,28 +25,17 @@ precono = "precono.cli:main"
 Homepage = "https://www.precono.org"
 Repository = "https://github.com/precono/precono-py"
 
-[tool.hatch.version]
-path = "src/precono/version.py"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/precono"]
-
-# Bundle the JSON Schema contract shipped from the precono-schema submodule
-# inside the wheel as precono/_schema/ so an installed wheel is self-contained.
-[tool.hatch.build.targets.wheel.force-include]
-"precono-schema/schema" = "precono/_schema"
-"precono-schema/manifest.json" = "precono/manifest.json"
-
-[tool.hatch.build.targets.sdist]
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+python-source = "src"
+module-name = "precono._native"
+features = ["pyo3/extension-module"]
+strip = true
 include = [
-  "/src/precono",
-  "/tests",
-  "/testsuite",
-  "/precono-schema/schema",
-  "/precono-schema/manifest.json",
-  "/LICENSE",
-  "/README.md",
-  "/pyproject.toml",
+  { path = "precono-schema/schema/*.json", format = "wheel" },
+  { path = "precono-schema/manifest.json", format = "wheel" },
+  { path = "precono-schema/schema/*.json", format = "sdist" },
+  { path = "precono-schema/manifest.json", format = "sdist" },
 ]
 
 [tool.pytest.ini_options]

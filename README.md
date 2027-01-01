@@ -3,13 +3,14 @@
 Python runtime for **Precono** — the shared core data model for harmonized
 diagnostics and logging channels in multi-library toolchains.
 
-Stdlib only: `dataclasses`, `json`, `re`, `hashlib`, `argparse`, `datetime`.
+Validation and RFC 8785 canonicalization are provided by the Rust `precono` core through a PyO3 extension (`precono._native`). The Python package provides the idiomatic model, projection, policy and CLI adapters.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `src/precono/` | The `precono` package: models, validation, schema loader, registry, projections, policy, classification, stream helpers, CLI. |
+| `src/precono/` | The `precono` package: models, schema loader, registry, projections, policy, classification, stream helpers, CLI. |
+| `rust/` | PyO3 extension crate (`precono-native`) binding the Rust `precono` core: validation, profile lint, canonical JSON, schema access. |
 | `precono-schema/` | Submodule: the single source of truth JSON Schema (`precono/precono-schema`). |
 | `testsuite/` | Submodule: shared cross-runtime conformance vectors (`precono/precono-testsuite`). |
 | `tests/` | Pytest suite: runs the shared conformance vectors plus model/API tests. |
@@ -236,25 +237,28 @@ validation/parse error, `2` usage/IO error.
 
 ## Tests
 
+Build the PyO3 extension and run the suite (requires a Rust toolchain; the core `precono` crate is fetched from crates.io):
+
 ```sh
 git submodule update --init
+python3 -m pip install -e .
 python3 -m pytest -q
 ```
 
 ## Packaging and distribution
 
 ```sh
-python -m build   # builds dist/precono-<version>.tar.gz and precono-<version>-py3-none-any.whl
+python -m build   # builds dist/precono-<version>.tar.gz and a platform wheel (cp39-abi3)
 ```
 
-The wheel is pure Python (`py3-none-any`) and bundles the JSON Schema contract
-from the `precono-schema/` submodule as `precono/_schema/`, so an installed
-wheel validates messages with no external files. The sdist carries the source,
-the schema and the shared conformance testsuite.
+The wheel bundles the compiled PyO3 `precono._native` extension and the JSON
+Schema contract from the `precono-schema/` submodule; validation and canonical
+JSON run in the Rust core. The abi3 extension supports Python 3.9+.
 
-CI builds the sdist and wheel on every change, checks that the wheel contains
-`precono/_schema/`, runs the test suite against the installed wheel in a clean
-venv, and uploads both files as the `precono-python-dist` artifact. The Release
+CI builds the sdist and wheel on every change, verifies the native extension and
+schema files are present in the wheel, runs the test suite against the installed
+wheel in a clean venv, and uploads both files as the `precono-python-dist`
+artifact. The Release
 workflow (`.github/workflows/release.yml`) rebuilds the distributions and
 publishes them to PyPI via
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC, no

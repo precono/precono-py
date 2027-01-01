@@ -1,8 +1,13 @@
 """Schema-driven validation for Precono messages and profiles."""
 
+import json
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
 
+try:
+    from . import _native
+except ImportError:  # pragma: no cover - source tree without a built extension
+    _native = None  # type: ignore[assignment]
 from .schema import document_for, resolve_ref
 from .validation_error import ValidationError
 
@@ -177,8 +182,46 @@ def _validate_stream_envelope(value: Any) -> List[ValidationError]:
     return errors
 
 
+_NATIVE_TARGETS = frozenset(
+    {
+        "diagnostic",
+        "location",
+        "channel",
+        "log_event",
+        "diagnostics",
+        "provenance",
+        "stream_envelope",
+        "policy",
+        "profile",
+    }
+)
+
+
+def _json_payload(value: Any) -> Optional[str]:
+    """Serialize a JSON-shaped Python value for the Rust core."""
+    try:
+        return json.dumps(
+            value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        )
+    except (TypeError, ValueError):
+        return None
+
+
+def _native_errors(raw: str) -> List[ValidationError]:
+    return [
+        ValidationError(item["pointer"], item["keyword"], item.get("message"))
+        for item in json.loads(raw)
+    ]
+
+
 def validate(target: str, value: Any) -> List[ValidationError]:
     """Validate a JSON-shaped value against the schema for ``target``."""
+    if _native is not None:
+        if target not in _NATIVE_TARGETS:
+            raise ValueError("unknown Precono target: {!r}".format(target))
+        payload = _json_payload(value)
+        if payload is not None:
+            return _native_errors(_native.validate(target, payload))
     if target == "stream_envelope":
         return _validate_stream_envelope(value)
     document = document_for(target)
@@ -227,6 +270,10 @@ def _profile_lint(profile: Mapping) -> List[ValidationError]:
 
 def validate_profile(profile: Any) -> List[ValidationError]:
     """Validate a profile fragment: metaschema plus namespace ownership lint."""
+    if _native is not None:
+        payload = _json_payload(profile)
+        if payload is not None:
+            return _native_errors(_native.validate_profile(payload))
     if not isinstance(profile, dict):
         return [ValidationError("", "type")]
     errors = validate("profile", profile)
@@ -346,6 +393,17 @@ def validate_with_registry(
     strict: bool = False,
 ) -> List[ValidationError]:
     """Validate a message against a list of registered profile fragments."""
+    if _native is not None:
+        if target not in _NATIVE_TARGETS:
+            raise ValueError("unknown Precono target: {!r}".format(target))
+        payload = _json_payload(value)
+        profiles_payload = _json_payload(list(profiles))
+        if payload is not None and profiles_payload is not None:
+            return _native_errors(
+                _native.validate_with_registry(
+                    target, payload, profiles_payload, strict
+                )
+            )
     errors = validate(target, value)
     errors.extend(_registry_errors(target, value, profiles, strict=strict))
     return errors
