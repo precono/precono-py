@@ -1,14 +1,14 @@
 """Federation helpers: schema-version negotiation and signed-profile trust."""
 
 import re
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence, cast
 
 from .registry import profile_digest
 
 _VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 
 
-def _minor_keys(versions: Iterable[Any]) -> set:
+def _minor_keys(versions: Optional[Iterable[Any]]) -> set:
     keys = set()
     for version in versions or ():
         if not isinstance(version, str):
@@ -51,7 +51,7 @@ def profile_trust(
     trusted = trusted_keys if isinstance(trusted_keys, Mapping) else {}
     if keyid not in trusted:
         return "unknown_key"
-    expected = trusted[keyid]
+    expected = trusted[cast(str, keyid)]
     if not isinstance(expected, str):
         return "digest_mismatch"
     if profile_digest(profile).lower() != expected.lower():

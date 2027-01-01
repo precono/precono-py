@@ -1,6 +1,6 @@
 """Machine-applicable fix applier over artifact source texts."""
 
-from typing import Any, Dict, List, Mapping, Tuple
+from typing import Any, Dict, List, Mapping, Tuple, cast
 
 from ._diagnostic_values import diagnostic_dicts
 
@@ -63,6 +63,8 @@ def apply_fixes(
             if not (_is_int(start) and _is_int(end)):
                 skipped += 1
                 continue
+            start = cast(int, start)
+            end = cast(int, end)
             text = sources[artifact]
             if not (0 <= start <= end <= len(text)):
                 skipped += 1

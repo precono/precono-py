@@ -27,7 +27,7 @@ _KNOWN_KEYS = (
     "unmapped",
 )
 
-_MESSAGE_MODELS = {
+_MESSAGE_MODELS: Dict[str, Any] = {
     "diagnostic": Diagnostic,
     "log_event": LogEvent,
     "channel": Channel,
