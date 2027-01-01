@@ -221,7 +221,12 @@ def validate(target: str, value: Any) -> List[ValidationError]:
             raise ValueError("unknown Precono target: {!r}".format(target))
         payload = _json_payload(value)
         if payload is not None:
-            return _native_errors(_native.validate(target, payload))
+            try:
+                return _native_errors(_native.validate(target, payload))
+            except ValueError:
+                # Values outside serde_json's number range (e.g. Python big
+                # integers) fall back to the pure-Python validator.
+                pass
     if target == "stream_envelope":
         return _validate_stream_envelope(value)
     document = document_for(target)
@@ -273,7 +278,10 @@ def validate_profile(profile: Any) -> List[ValidationError]:
     if _native is not None:
         payload = _json_payload(profile)
         if payload is not None:
-            return _native_errors(_native.validate_profile(payload))
+            try:
+                return _native_errors(_native.validate_profile(payload))
+            except ValueError:
+                pass
     if not isinstance(profile, dict):
         return [ValidationError("", "type")]
     errors = validate("profile", profile)
@@ -399,11 +407,14 @@ def validate_with_registry(
         payload = _json_payload(value)
         profiles_payload = _json_payload(list(profiles))
         if payload is not None and profiles_payload is not None:
-            return _native_errors(
-                _native.validate_with_registry(
-                    target, payload, profiles_payload, strict
+            try:
+                return _native_errors(
+                    _native.validate_with_registry(
+                        target, payload, profiles_payload, strict
+                    )
                 )
-            )
+            except ValueError:
+                pass
     errors = validate(target, value)
     errors.extend(_registry_errors(target, value, profiles, strict=strict))
     return errors
