@@ -251,20 +251,23 @@ python3 -m pytest -q
 python -m build   # builds dist/precono-<version>.tar.gz and a platform wheel (cp39-abi3)
 ```
 
-The wheel bundles the compiled PyO3 `precono._native` extension and the JSON
-Schema contract from the `precono-schema/` submodule; validation and canonical
-JSON run in the Rust core. The abi3 extension supports Python 3.9+.
+The wheel bundles the compiled PyO3 `precono._native` extension (abi3,
+Python 3.9+) and the JSON Schema contract from the `precono-schema/` submodule.
+Validation, profile lint/registry checks, RFC 8785 canonical JSON and embedded
+schema access run in the Rust core through `_native`, with the parsed embedded
+Python data kept as the fallback when the extension is not built or
+`PRECONO_SCHEMA_DIR` is set.
 
-CI builds the sdist and wheel on every change, verifies the native extension and
-schema files are present in the wheel, runs the test suite against the installed
-wheel in a clean venv, and uploads both files as the `precono-python-dist`
-artifact. The Release
-workflow (`.github/workflows/release.yml`) rebuilds the distributions and
-publishes them to PyPI via
+CI builds the sdist on Linux and platform wheels on Linux, macOS and Windows on
+every change, verifies the native extension and schema files are present in
+each wheel, runs the test suite against each installed wheel in a clean venv,
+and uploads the distributions as per-platform `precono-python-dist-*`
+artifacts. The Release workflow (`.github/workflows/release.yml`) rebuilds the
+sdist and all platform wheels, publishes them to PyPI via
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC, no
 password or API token) from the `release` environment. Every GitHub release
-attaches the sdist, wheel, a deterministic CycloneDX 1.5 `sbom.json`, and
-`SHA256SUMS`; the publish step is idempotent so assets can be attached to an
+attaches the sdist, platform wheels, a deterministic CycloneDX 1.5 `sbom.json`,
+and `SHA256SUMS`; the publish step is idempotent so assets can be attached to an
 already-published version.
 
 ## License
