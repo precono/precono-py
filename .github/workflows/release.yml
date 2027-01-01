@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Build sdist and wheel
         run: |
-          python -m pip install build
+          python -m pip install --require-hashes -r requirements/build.txt
           python -m build
       - name: Generate CycloneDX SBOM and checksums
         run: |
