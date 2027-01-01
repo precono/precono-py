@@ -34,7 +34,9 @@ jobs:
         with:
           subject-path: dist/*
       - name: Stage provenance attestation bundle
-        run: cp "${{ steps.attest.outputs.bundle-path }}" dist/provenance.sigstore.json
+        run: |
+          cp "${{ steps.attest.outputs.bundle-path }}" dist/provenance.sigstore.json
+          cp "${{ steps.attest.outputs.bundle-path }}" dist/provenance.intoto.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist
