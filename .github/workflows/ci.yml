@@ -78,7 +78,7 @@ jobs:
 
           wheel = glob.glob("dist/*.whl")[0]
           names = zipfile.ZipFile(wheel).namelist()
-          required = ["precono/_schema/enums.json", "precono/_schema/diagnostic.schema.json"]
+          required = ["precono/py.typed", "precono/_schema/enums.json", "precono/_schema/diagnostic.schema.json"]
           missing = [name for name in required if name not in names]
           assert not missing, (wheel, missing)
           print(wheel, "bundles", len(names), "files including precono/_schema/*")
