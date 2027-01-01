@@ -82,7 +82,10 @@ def canonical_json(value: Any) -> str:
         except (TypeError, ValueError):
             payload = None
         if payload is not None:
-            return _native.canonical_json(payload)
+            try:
+                return _native.canonical_json(payload)
+            except ValueError:
+                pass
     if value is None:
         return "null"
     if value is True:
