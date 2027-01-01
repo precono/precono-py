@@ -237,7 +237,7 @@ validation/parse error, `2` usage/IO error.
 
 ## Tests
 
-Build the PyO3 extension and run the suite (requires Rust and a sibling `precono-rs` checkout at `../precono-rs`):
+Build the PyO3 extension and run the suite (requires a Rust toolchain; the core `precono` crate is fetched from crates.io):
 
 ```sh
 git submodule update --init

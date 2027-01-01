@@ -50,6 +50,8 @@ checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 [[package]]
 name = "precono"
 version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31677808243450dff1014a8f9b8489b93be0af922b24399f835dd5fcd2cc4803"
 dependencies = [
  "regex",
  "serde",
