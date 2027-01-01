@@ -32,6 +32,6 @@ def test_generate_sbom_is_deterministic_and_valid(tmp_path):
     assert document["specVersion"] == "1.5"
     component = document["metadata"]["component"]
     assert component["name"] == "precono"
-    assert component["purl"].endswith("@0.1.5")
+    assert component["purl"].endswith("@0.1.6")
     assert document["components"] == []
     assert document["dependencies"][0]["ref"] == component["bom-ref"]
