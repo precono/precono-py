@@ -1,0 +1,327 @@
+name: Wheels
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - pyproject.toml
+      - rust/**
+      - src/**
+      - scripts/**
+      - requirements/**
+      - .github/workflows/wheels.yml
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Build source distribution
+        run: |
+          python -m pip install --require-hashes -r requirements/build.txt
+          python -m build --sdist
+      - name: Verify the sdist contains the Rust crate and schema
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import tarfile
+
+          archives = glob.glob("dist/*.tar.gz")
+          assert len(archives) == 1, archives
+          names = tarfile.open(archives[0]).getnames()
+          required = [
+              "rust/Cargo.toml",
+              "rust/Cargo.lock",
+              "rust/src/lib.rs",
+              "precono-schema/schema/enums.json",
+              "precono-schema/manifest.json",
+          ]
+          for suffix in required:
+              assert any(name.endswith(suffix) for name in names), (archives[0], suffix)
+          print(archives[0], "contains crate and schema")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wheels-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  linux:
+    name: Linux wheel (${{ matrix.dist }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            compatibility: manylinux2014
+            dist: manylinux-x86_64
+            smoke_image: ""
+            smoke_arch: linux/amd64
+          - target: aarch64-unknown-linux-gnu
+            compatibility: manylinux2014
+            dist: manylinux-aarch64
+            smoke_image: quay.io/pypa/manylinux_2_28_aarch64:2026.11.07-1
+            smoke_arch: linux/arm64
+          - target: powerpc64le-unknown-linux-gnu
+            compatibility: manylinux_2_28
+            dist: manylinux-ppc64le
+            smoke_image: quay.io/pypa/manylinux_2_28_ppc64le:2026.11.07-1
+            smoke_arch: linux/ppc64le
+          - target: s390x-unknown-linux-gnu
+            compatibility: manylinux_2_28
+            dist: manylinux-s390x
+            smoke_image: quay.io/pypa/manylinux_2_28_s390x:2026.11.07-1
+            smoke_arch: linux/s390x
+          - target: x86_64-unknown-linux-musl
+            compatibility: musllinux_1_2
+            dist: musllinux-x86_64
+            smoke_image: quay.io/pypa/musllinux_1_2_x86_64:2026.11.07-1
+            smoke_arch: linux/amd64
+          - target: aarch64-unknown-linux-musl
+            compatibility: musllinux_1_2
+            dist: musllinux-aarch64
+            smoke_image: quay.io/pypa/musllinux_1_2_aarch64:2026.11.07-1
+            smoke_arch: linux/arm64
+          - target: armv7-unknown-linux-musleabihf
+            compatibility: musllinux_1_2
+            dist: musllinux-armv7l
+            smoke_image: quay.io/pypa/musllinux_1_2_armv7l:2026.11.07-1
+            smoke_arch: linux/arm/v7
+          - target: riscv64gc-unknown-linux-musl
+            compatibility: musllinux_1_2
+            dist: musllinux-riscv64
+            smoke_image: quay.io/pypa/musllinux_1_2_riscv64:latest
+            smoke_arch: linux/riscv64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Add Rust target
+        run: rustup target add "${{ matrix.target }}"
+      - name: Build wheel
+        env:
+          MATURIN_PEP517_ARGS: --zig --compatibility ${{ matrix.compatibility }} --target ${{ matrix.target }}
+        run: |
+          python -m pip install --require-hashes -r requirements/build.txt
+          python -m build --wheel
+      - name: Verify the wheel bundles the native core and schema
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          names = zipfile.ZipFile(wheels[0]).namelist()
+          native = [
+              name for name in names
+              if name.startswith("precono/_native") and name.endswith((".so", ".pyd"))
+          ]
+          required = [
+              "precono/py.typed",
+              "precono/_native.pyi",
+              "precono-schema/schema/enums.json",
+              "precono-schema/schema/diagnostic.schema.json",
+              "precono-schema/manifest.json",
+          ]
+          missing = [name for name in required if name not in names]
+          assert native, (wheels[0], "native extension missing")
+          assert not missing, (wheels[0], missing)
+          print(wheels[0], "bundles", native, "plus schema")
+          PY
+      - name: Install the wheel and run the tests
+        if: matrix.smoke_image == ''
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          PY="$RUNNER_TEMP/venv/bin/python"
+          "$PY" -m pip install dist/*.whl pytest
+          "$PY" -m pytest -q -o pythonpath= tests
+      - name: Set up QEMU for cross-architecture smoke
+        if: matrix.smoke_image != ''
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - name: Test the wheel inside its target platform container
+        if: matrix.smoke_image != ''
+        shell: bash
+        run: |
+          docker run --rm --platform "${{ matrix.smoke_arch }}" \
+            -v "$GITHUB_WORKSPACE":/io -w /io \
+            "${{ matrix.smoke_image }}" \
+            bash -c '
+              set -e
+              export PATH=/opt/python/cp39-cp39/bin:$PATH
+              python3 -m pip install --quiet --upgrade pip
+              python3 -m pip install --quiet dist/*.whl pytest
+              python3 -m pytest -q -o pythonpath= tests
+            '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wheels-${{ matrix.dist }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal2 wheel
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Add macOS Rust targets
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Build universal2 wheel
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+          MATURIN_PEP517_ARGS: --target universal2-apple-darwin
+        run: |
+          python -m pip install --require-hashes -r requirements/build.txt
+          python -m build --wheel
+      - name: Verify the universal2 wheel
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          assert "universal2" in wheels[0], wheels[0]
+          names = zipfile.ZipFile(wheels[0]).namelist()
+          native = [
+              name for name in names
+              if name.startswith("precono/_native") and name.endswith(".so")
+          ]
+          assert native, (wheels[0], "native extension missing")
+          print(wheels[0], "bundles", native)
+          PY
+      - name: Install the wheel and run the tests (arm64)
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install dist/*.whl pytest
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q -o pythonpath= tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wheels-macos-universal
+          path: dist/*.whl
+          if-no-files-found: error
+
+  macos-intel-smoke:
+    name: Smoke test universal2 wheel on Intel
+    needs: macos
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: wheels-macos-universal
+          path: dist/
+      - name: Install the wheel and run the tests (x86_64)
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install dist/*.whl pytest
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q -o pythonpath= tests
+
+  windows:
+    name: Windows wheel (${{ matrix.dist }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            dist: win-amd64
+            python_arch: x64
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            dist: win-arm64
+            python_arch: arm64
+          - os: windows-2022
+            target: i686-pc-windows-msvc
+            dist: win-x86
+            python_arch: x86
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.python_arch }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Add Rust target
+        shell: bash
+        run: |
+          rustup target add "${{ matrix.target }}"
+      - name: Build wheel
+        shell: bash
+        run: |
+          python -m pip install --require-hashes -r requirements/build.txt
+          python -m build --wheel
+      - name: Verify the wheel bundles the native core and schema
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          names = zipfile.ZipFile(wheels[0]).namelist()
+          native = [
+              name for name in names
+              if name.startswith("precono/_native") and name.endswith(".pyd")
+          ]
+          required = [
+              "precono/py.typed",
+              "precono/_native.pyi",
+              "precono-schema/schema/enums.json",
+              "precono-schema/manifest.json",
+          ]
+          missing = [name for name in required if name not in names]
+          assert native, (wheels[0], "native extension missing")
+          assert not missing, (wheels[0], missing)
+          print(wheels[0], "bundles", native, "plus schema")
+          PY
+      - name: Install the wheel and run the tests
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ "${{ runner.os }}" = "Windows" ]; then PY="$RUNNER_TEMP/venv/Scripts/python.exe"; else PY="$RUNNER_TEMP/venv/bin/python"; fi
+          "$PY" -m pip install dist/*.whl pytest
+          "$PY" -m pytest -q -o pythonpath= tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: wheels-${{ matrix.dist }}
+          path: dist/*.whl
+          if-no-files-found: error
