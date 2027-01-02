@@ -5,6 +5,8 @@ diagnostics and logging channels in multi-library toolchains.
 
 Validation and RFC 8785 canonicalization are provided by the Rust `precono` core through a PyO3 extension (`precono._native`). The Python package provides the idiomatic model, projection, policy and CLI adapters.
 
+The Python runtime claims the `core` conformance class.
+
 ## Layout
 
 | Path | Purpose |
